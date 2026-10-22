@@ -37,7 +37,7 @@ def _unpack(gene) -> tuple[str, int, tuple | None]:
     if len(gene) >= 3:
         return gene[0], gene[1], (tuple(gene[2]) if gene[2] is not None else None)
     return gene[0], gene[1], None
-METHODS = ("A", "B", "C")
+METHODS = ("A", "B", "C", "T", "TC", "T2")
 NO_LIMIT = -np.inf
 TOL = 1e-12  # tolerancia interna, mucho más estricta que EPS: el decodificador no admite holguras
 
@@ -248,8 +248,95 @@ def _place_A(load: Load, tire, ext, axis, r, w, step):
     return None
 
 
-def _place_EP(load: Load, tire, ext, axis, r, w, compact: bool, max_rounds: int = 20):
+def _circle_pairs(P2: np.ndarray, R: np.ndarray) -> np.ndarray:
+    """Puntos del plano a distancia R[i] de P2[i] y R[j] de P2[j] (intersección de circunferencias)."""
+    if len(P2) < 2:
+        return np.zeros((0, 2))
+    i, j = np.triu_indices(len(P2), 1)
+    d_vec = P2[j] - P2[i]
+    d = np.hypot(d_vec[:, 0], d_vec[:, 1])
+    ok = (d > 1e-12) & (d <= R[i] + R[j]) & (d >= np.abs(R[i] - R[j]))
+    i, j, d_vec, d = i[ok], j[ok], d_vec[ok], d[ok]
+    a = (R[i] ** 2 - R[j] ** 2 + d ** 2) / (2 * d)
+    h = np.sqrt(np.maximum(R[i] ** 2 - a ** 2, 0.0))
+    e = d_vec / d[:, None]
+    base = P2[i] + a[:, None] * e
+    perp = np.column_stack([-e[:, 1], e[:, 0]])
+    return np.vstack([base + h[:, None] * perp, base - h[:, None] * perp])
+
+
+def _circle_lines(P2: np.ndarray, R: np.ndarray, lines: list[tuple[int, float]]) -> np.ndarray:
+    """Puntos del plano a distancia R[i] de P2[i] y sobre una recta u_k = valor (pared o suelo)."""
+    out = []
+    for k, val in lines:
+        o = 1 - k
+        dk = val - P2[:, k]
+        ok = np.abs(dk) <= R
+        h = np.sqrt(np.maximum(R[ok] ** 2 - dk[ok] ** 2, 0.0))
+        for sgn in (1, -1):
+            pt = np.empty((int(ok.sum()), 2))
+            pt[:, k] = val
+            pt[:, o] = P2[ok, o] + sgn * h
+            out.append(pt)
+    return np.vstack(out) if out else np.zeros((0, 2))
+
+
+HOLE_RADIUS = 2.5   # m: con huecos conocidos, solo se usan para las tangencias las ruedas a menos de esta distancia
+
+
+def tangent_points(load: Load, ext: np.ndarray, axis: int, r: float, w: float,
+                   holes: np.ndarray | None = None) -> np.ndarray:
+    """Centros candidatos en los que la rueda nueva toca a la vez dos objetos.
+
+    Solo se consideran las ruedas colocadas con el mismo eje que la nueva: en el plano
+    perpendicular a ese eje todas son círculos, y la rueda nueva se coloca tangente a dos
+    de ellos (intersección de circunferencias) o a uno de ellos y a una pared o al suelo.
+    Son las posiciones de "encaje" (empaquetado en panal) que las cajas envolventes no
+    ven. A lo largo del eje, la rueda se alinea con la cara de sus vecinas o con la pared.
+    Los cruces con ruedas de otra orientación los resuelve la caída por gravedad.
+
+    Si se indican `holes` (centros de las ruedas que acaban de sacarse), solo se usan las
+    ruedas cercanas a esos huecos: el resto del camión ya se intentó rellenar antes.
+    """
+    if len(load) == 0:
+        return np.zeros((0, 3))
+    same = np.flatnonzero(load.axes == axis)
+    if holes is not None and len(same):
+        d = np.min(np.linalg.norm(load.centers[same][:, None, :] - holes[None, :, :], axis=2), axis=1)
+        same = same[d < HOLE_RADIUS]
+    if len(same) == 0:
+        return np.zeros((0, 3))
+    a = axis
+    u, v = (0, 1) if a == 2 else ((1 if a == 0 else 0), 2)       # plano perpendicular al eje (v = z si la rueda está de pie)
+    C, Rq, Wq = load.centers[same], load.r[same] + r + 1e-9, load.w[same]
+    A_vals = np.concatenate([[w / 2], C[:, a] - Wq / 2 + w / 2])  # pegada a la pared o alineada con la cara de una vecina
+    A_vals = np.unique(np.round(A_vals[(A_vals >= w / 2 - EPS) & (A_vals <= load.dims[a] - w / 2 + EPS)], 9))
+    lines = [(0, r), (1, r)]                                     # paredes mínimas (o suelo) del plano
+    pts = []
+    for A in A_vals:
+        m = np.abs(C[:, a] - A) < (Wq + w) / 2 - 1e-9           # vecinas que se solapan a lo largo del eje
+        if not np.any(m):
+            continue
+        P2 = C[m][:, [u, v]]
+        Q2 = np.vstack([_circle_pairs(P2, Rq[m]), _circle_lines(P2, Rq[m], lines)])
+        if len(Q2) == 0:
+            continue
+        Q = np.empty((len(Q2), 3))
+        Q[:, a] = A
+        Q[:, u] = Q2[:, 0]
+        Q[:, v] = Q2[:, 1]
+        pts.append(Q)
+    if not pts:
+        return np.zeros((0, 3))
+    P = np.vstack(pts)
+    return P[_inside(P, ext, load.dims)]
+
+
+def _place_EP(load: Load, tire, ext, axis, r, w, compact: bool, max_rounds: int = 20,
+              tangent: bool = False, holes: np.ndarray | None = None):
     P = extreme_points(load, ext)
+    if tangent:
+        P = np.vstack([P, tangent_points(load, ext, axis, r, w, holes)])
     if len(P) == 0:
         return None
     P = P[~load.collides(P, axis, r, w)]
@@ -293,7 +380,8 @@ class Decoder:
     """
 
     def __init__(self, instance: Instance, method: str = "B", grid_step: float = 0.10,
-                 cache_size: int = 8, skip_failed: bool = True, try_orientations: bool = True):
+                 cache_size: int = 8, skip_failed: bool = True, try_orientations: bool = True,
+                 local_tangent: bool = True):
         if method not in METHODS:
             raise ValueError(f"método desconocido: {method}")
         self.instance = instance
@@ -303,6 +391,9 @@ class Decoder:
         self.skip_failed = skip_failed
         # con posiciones fijadas: al rellenar, si una rueda no cabe en su orientación, probar las otras dos
         self.try_orientations = try_orientations
+        # T con huecos conocidos: tangencias solo cerca del hueco (ver tangent_points)
+        self.local_tangent = local_tangent
+        self._holes = None
         self._cache: list[tuple[tuple, Load, list[int]]] = []   # (lista, carga, ruedas colocadas tras cada prefijo)
         self.genes_total = 0     # ruedas de las listas recibidas
         self.genes_reused = 0    # ruedas que no hubo que volver a decodificar gracias a la caché
@@ -333,13 +424,21 @@ class Decoder:
 
     def decode_detailed(self, sequence: Sequence[Gene]) -> tuple[list[Placement], list]:
         """Devuelve la carga y, para cada rueda de la lista, (eje usado, centro) o None si no cabe."""
+        holes = [tuple(g[3]) for g in sequence if len(g) >= 4 and g[3] is not None]
         seq = tuple((c, a, p) if p is not None else (c, a) for c, a, p in map(_unpack, sequence))
         if any(len(g) == 3 for g in seq):
-            return self._decode_anchored(seq)
+            return self._decode_anchored(seq, holes)
         placements = self._decode_free(seq)
-        return placements, _centers_by_gene(seq, placements)
+        centers = _centers_by_gene(seq, placements)
+        if self.method == "T2" and any(c is None for c in centers):
+            # segunda pasada: con lo colocado ya fijo, se aplica el mismo relleno que en los
+            # movimientos de sacar y rellenar (tres orientaciones, pasadas hasta que no entra nada)
+            fixed = tuple((c, a, ctr[1]) if ctr is not None else (c, a)
+                          for (c, a), ctr in zip(seq, centers))
+            return self._decode_anchored(fixed, None)
+        return placements, centers
 
-    def _decode_anchored(self, seq: tuple) -> tuple[list[Placement], list]:
+    def _decode_anchored(self, seq: tuple, holes: list | None = None) -> tuple[list[Placement], list]:
         """Posiciones fijadas: las ruedas que las tienen se quedan en ellas.
 
         1. Las ruedas con posición fijada se colocan en ella, de abajo arriba; solo pueden
@@ -354,6 +453,7 @@ class Decoder:
         remaining = {t.code: t.units for t in self.instance.types}
         centers: list = [None] * len(seq)
         pending = []
+        dropped: list = []
         hinted = sorted((i for i, g in enumerate(seq) if len(g) == 3), key=lambda i: (seq[i][2][2], i))
         hinted_set = set(hinted)
         for i in hinted:
@@ -371,6 +471,8 @@ class Decoder:
                     load.add(p)
                     remaining[code] -= 1
                     centers[i] = (axis, p.center)
+                    if p.center[2] < pos[2] - 1e-9:          # ha caído: su sitio anterior también es hueco
+                        dropped.append(pos)
                     continue
             pending.append(i)
         self.genes_reused += len(hinted) - len(pending)
@@ -378,6 +480,9 @@ class Decoder:
         # intenta meter cada una. Si en una pasada entra alguna, se repite con las que siguen
         # fuera, hasta que en una pasada completa no entre ninguna más.
         todo = sorted(pending + [i for i in range(len(seq)) if i not in hinted_set])
+        # huecos conocidos (ruedas recién sacadas o caídas): las tangencias se buscan solo cerca
+        known = list(holes or []) + dropped + [seq[i][2] for i in pending]
+        self._holes = np.array(known, dtype=float) if (holes and self.local_tangent) else None
         while todo:
             failed: set = set()
             still_out = []
@@ -408,6 +513,7 @@ class Decoder:
             if len(still_out) == len(todo):
                 break
             todo = still_out
+        self._holes = None
         return list(load.placements), centers
 
     def _place_rule(self, load: Load, code: str, axis: int):
@@ -416,7 +522,8 @@ class Decoder:
         r, w = tire.radius, tire.width
         if self.method == "A":
             return _place_A(load, tire, ext, axis, r, w, self.grid_step)
-        return _place_EP(load, tire, ext, axis, r, w, compact=(self.method == "C"))
+        return _place_EP(load, tire, ext, axis, r, w, compact=(self.method in ("C", "TC")),
+                         tangent=(self.method in ("T", "TC", "T2")), holes=self._holes)
 
     def _decode_free(self, seq: tuple) -> list[Placement]:
         """Decodificación normal (sin posiciones fijadas), con caché de prefijos."""
@@ -435,7 +542,8 @@ class Decoder:
                 if self.method == "A":
                     c = _place_A(load, tire, ext, axis, r, w, self.grid_step)
                 else:
-                    c = _place_EP(load, tire, ext, axis, r, w, compact=(self.method == "C"))
+                    c = _place_EP(load, tire, ext, axis, r, w, compact=(self.method in ("C", "TC")),
+                                  tangent=(self.method in ("T", "TC", "T2")))
                 if c is None:
                     if self.skip_failed:
                         failed.add((code, axis))

@@ -149,3 +149,72 @@ Con posiciones fijadas, la forma natural de modificar una carga es **sacar rueda
 Las ruedas sacadas pierden su posición y pasan al final de la lista, **detrás de las que ya estaban fuera**. Al evaluar la nueva lista, el decodificador deja el resto del camión como estaba y **rellena** el hueco: recorre en orden las ruedas que están fuera e intenta meter cada una, primero en su orientación y, si no cabe, en las otras dos; si en una pasada entra alguna, repite con las que siguen fuera, hasta que no entra ninguna más. Así las ruedas que estaban fuera tienen prioridad para ocupar el hueco, y las sacadas solo vuelven a entrar si sigue quedando sitio.
 
 Prueba inicial (búsqueda local que solo acepta mejoras, 150 movimientos `remove_one` desde 3 cargas aleatorias): cada movimiento cambia de sitio en torno al 1 % de las ruedas, 1 de cada 30 movimientos mejora y el aprovechamiento sube entre 0,7 y 1,4 puntos.
+
+## 8. Posiciones tangentes (variante T)
+
+### Idea
+
+Los candidatos de B salen de las cajas envolventes de las ruedas colocadas, así que no ven las posiciones en las que una rueda **encaja en el hueco curvo** entre otras. La variante **T** añade a los candidatos de B las posiciones en las que la rueda nueva **toca a la vez dos objetos**, que es la técnica clásica del empaquetado de círculos:
+
+- **Dos ruedas:** el centro de la rueda nueva está a distancia *r* + *r₁* de una y *r* + *r₂* de la otra, es decir, en la intersección de dos circunferencias (como mucho, 2 puntos por pareja).
+- **Una rueda y una pared o el suelo:** intersección de una circunferencia con una recta.
+
+Solo se calculan entre ruedas con **la misma orientación** que la nueva: en el plano perpendicular a su eje todas son círculos. A lo largo del eje, la rueda nueva se alinea con la cara de sus vecinas o con la pared. Con ruedas de pie da lugar a filas encajadas en panal; con ruedas tumbadas, a patrones hexagonales vistos desde arriba. Los cruces con ruedas de otra orientación se siguen resolviendo con los candidatos de B y la caída por gravedad. Todos los candidatos caen por gravedad y se elige el mejor con la misma regla que en B.
+
+### Comparación con B (mismas listas que en el apartado 3)
+
+| Listas | B | T | T gana en | Δ mediana (p.p.) | p (Wilcoxon) | Tiempo B | Tiempo T |
+|---|---|---|---|---|---|---|---|
+| Aleatorias (30) | 59,43 % | **60,96 %** | 22 / 30 | +1,52 | 0,0014 | 0,26 s | 1,08 s |
+| Ordenadas por volumen (30) | 67,53 % | **68,81 %** | 29 / 30 | +1,21 | 4·10⁻⁹ | 0,12 s | 0,56 s |
+
+T mete más ruedas (128 frente a 116 con listas ordenadas por volumen) y mejora el aprovechamiento de forma significativa en los dos escenarios. Los resultados de B coinciden con los del apartado 4. Datos en `results/decoders_tangent/` (`python scripts/compare_decoders.py --methods B T --out decoders_tangent`).
+
+### Tangencias solo cerca del hueco
+
+Generar las tangencias con todas las parejas de ruedas del camión es lo que hace lento a T. En el relleno de los movimientos de sacar y rellenar, antes de cada movimiento ya se había intentado meter todo lo que cabía, así que el único espacio libre nuevo es el que dejan las ruedas sacadas (y las que caen al quedarse sin apoyo). Por eso, cuando se conoce el hueco, T solo usa para las tangencias las ruedas a menos de 2,5 m de él; los candidatos de B se siguen generando en todo el camión. Para ello, los movimientos de sacar anotan la posición anterior de cada rueda sacada, que solo sirve para localizar el hueco. La carga inicial, construida desde cero, usa T completo.
+
+Comparación en el relleno (búsqueda local que solo acepta mejoras, 150 movimientos `remove_one` desde las cargas iniciales de las semillas 100–105):
+
+| Decodificador | Carga inicial | Tras 150 movimientos | Tiempo por evaluación |
+|---|---|---|---|
+| B | 59,95 % | 61,12 % | 0,12 s |
+| T, tangencias en todo el camión | 61,31 % | 62,70 % | 0,39 s |
+| **T, tangencias cerca del hueco** | 61,31 % | **62,85 %** | **0,17 s** |
+
+Limitar las tangencias al hueco no pierde calidad (en 5 de las 6 semillas el resultado es idéntico y en la otra es mejor) y hace T 2,2 veces más rápido, solo un 40 % más lento que B. Todas las cargas son factibles y sin ruedas flotando.
+
+## 9. Compactación horizontal con tangencias (variante TC)
+
+Se probó si, una vez añadidas las tangencias, compensa también la compactación en los otros ejes: **TC** es T más el empuje de cada candidato hacia el fondo, hacia el lateral y otra vez hacia abajo, repitiendo hasta que no se mueve (lo mismo que hacía C sobre B).
+
+**Construyendo desde cero** (mismas 60 listas que en el apartado 3):
+
+| Listas | T | TC | T gana en | Δ mediana T − TC (p.p.) | p (Wilcoxon) | Tiempo T | Tiempo TC |
+|---|---|---|---|---|---|---|---|
+| Aleatorias | 60,96 % | 60,92 % | 16 / 30 | +0,28 | 0,77 | 1,03 s | 1,51 s |
+| Ordenadas por volumen | **68,81 %** | 68,20 % | 19 / 30 | +0,25 | **0,034** | 0,55 s | 1,01 s |
+
+**En el relleno** (150 movimientos `remove_one` desde las cargas iniciales de las semillas 100–105, tangencias cerca del hueco):
+
+| Decodificador | Carga inicial | Tras 150 movimientos | Mejora | Tiempo por evaluación |
+|---|---|---|---|---|
+| T | 61,31 % | 62,85 % | +1,54 | 0,17 s |
+| TC | 61,78 % | 63,29 % | +1,50 | 0,21 s |
+
+**Conclusión:** la compactación horizontal no aporta una mejora clara. Construyendo desde cero empata con T en listas aleatorias y es **peor** con listas ordenadas por volumen (diferencia significativa), con más variabilidad; en el relleno la mejora durante la búsqueda es la misma y la pequeña ventaja final viene de la carga inicial (solo 6 semillas). Además es entre un 25 % y un 85 % más lenta. Se mantiene **T sin compactación horizontal**: el encaje horizontal entre ruedas ya lo cubren las posiciones tangentes. Datos en `results/decoders_compaction/`.
+
+## 10. Segunda pasada en la carga inicial (variante T2)
+
+Al construir una carga desde cero, T coloca cada rueda de la lista **una sola vez** y **solo en su orientación**. En cambio, el relleno de los movimientos de sacar y rellenar prueba las tres orientaciones y repite pasadas hasta que no entra nada. Por eso el primer movimiento de una búsqueda solía meter ruedas que ya cabían desde el principio.
+
+**T2** construye la carga con T y, a continuación, aplica el **mismo relleno**: con las ruedas colocadas ya fijas, recorre en orden las que han quedado fuera, prueba cada una en su orientación y en las otras dos, y repite pasadas hasta que no entra ninguna más.
+
+Mismas 60 listas que en el apartado 3:
+
+| Listas | T | T2 | T2 mejor / igual / peor | Δ mediana (p.p.) | p (Wilcoxon) | Ruedas T → T2 | Tiempo T | Tiempo T2 |
+|---|---|---|---|---|---|---|---|---|
+| Aleatorias | 60,96 % | **61,78 %** | 23 / 7 / 0 | +0,64 | 7·10⁻⁶ | 146,5 → 149,2 | 1,04 s | 1,64 s |
+| Ordenadas por volumen | 68,81 % | **69,90 %** | 29 / 1 / 0 | +0,98 | 2·10⁻⁶ | 128,3 → 137,7 | 0,57 s | 1,15 s |
+
+**Conclusión:** la segunda pasada **nunca empeora** (no puede: solo añade ruedas a la carga de T) y mejora en 52 de las 60 listas, con +0,6 a +1,0 puntos de mediana, de forma muy significativa. Cuesta más tiempo, pero solo se aplica una vez por ejecución, al construir la carga inicial. Así, la carga inicial y el relleno de los movimientos usan exactamente la misma lógica. Datos en `results/decoders_second_pass/`.

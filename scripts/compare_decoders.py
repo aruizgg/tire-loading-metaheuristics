@@ -31,15 +31,23 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import numpy as np  # noqa: E402
 
-from tire_loading.decoder import METHODS, decode, random_sequence, support_gap  # noqa: E402
+from itertools import combinations  # noqa: E402
+
+from tire_loading.decoder import METHODS as ALL_METHODS, decode, random_sequence, support_gap  # noqa: E402
+
+METHODS = ("A", "B", "C")   # variantes a comparar (se puede cambiar con --methods)
 from tire_loading.geometry import empty_volume, is_feasible, utilization  # noqa: E402
 from tire_loading.instance import load_instance  # noqa: E402
 from tire_loading.io_json import save_solution  # noqa: E402
 
 OUT = ROOT / "results" / "decoders"
 SCENARIOS = ("aleatoria", "volumen")
-NAMES = {"A": "A · Rejilla", "B": "B · Puntos extremos + gravedad", "C": "C · Puntos extremos + compactación"}
-COLORS = {"A": "#2a78d6", "B": "#eb6834", "C": "#1baf7a"}
+NAMES = {"A": "A · Rejilla", "B": "B · Puntos extremos + gravedad", "C": "C · Puntos extremos + compactación",
+         "T": "T · Puntos extremos + tangentes + gravedad",
+         "TC": "TC · Puntos extremos + tangentes + compactación",
+         "T2": "T2 · T + segunda pasada (relleno)"}
+SHORT = {"A": "A\nRejilla", "B": "B\nPE + gravedad", "C": "C\nPE + compactación", "T": "T\nPE + tangentes", "TC": "TC\nPE + tang. + compact.", "T2": "T2\nT + 2.ª pasada"}
+COLORS = {"A": "#2a78d6", "B": "#eb6834", "C": "#1baf7a", "T": "#eda100", "TC": "#e87ba4", "T2": "#008300"}
 
 
 def make_sequence(inst, scenario, seed):
@@ -89,7 +97,7 @@ def analyse(rows):
 
     lines = ["# Comparación de decodificadores", ""]
     n_seeds = len({r["seed"] for r in rows})
-    lines += [f"{n_seeds} listas por escenario; las mismas listas para los tres decodificadores.", ""]
+    lines += [f"{n_seeds} listas por escenario; las mismas listas para todos los decodificadores.", ""]
     for sc in SCENARIOS:
         sub = [r for r in rows if r["scenario"] == sc]
         if not sub:
@@ -106,11 +114,13 @@ def analyse(rows):
                 f"| {NAMES[m]} | {u.mean():.2f} | {u.std(ddof=1):.2f} | {np.median(u):.2f} | {u.min():.2f} | {u.max():.2f} "
                 f"| {np.mean([r['n_loaded'] for r in rm]):.1f} | {np.mean([r['time_s'] for r in rm]):.2f} "
                 f"| {sum(r['feasible'] for r in rm)}/{len(rm)} | {sum(r['max_support_gap'] < 1e-6 for r in rm)}/{len(rm)} |")
-        chi, p = stats.friedmanchisquare(*(util[m] for m in METHODS))
-        lines += ["", f"**Test de Friedman** (aprovechamiento, datos pareados por lista): χ² = {chi:.2f}, p = {p:.2g}.", "",
+        if len(METHODS) >= 3:
+            chi, p = stats.friedmanchisquare(*(util[m] for m in METHODS))
+            lines += ["", f"**Test de Friedman** (aprovechamiento, datos pareados por lista): χ² = {chi:.2f}, p = {p:.2g}."]
+        lines += ["",
                   "**Wilcoxon por pares** (corrección de Holm):", "",
                   "| Par | Mediana de la diferencia (p.p.) | Gana el primero | p ajustado |", "|---|---|---|---|"]
-        pairs = [("A", "B"), ("A", "C"), ("B", "C")]
+        pairs = list(combinations(METHODS, 2))
         raw, info = [], []
         for a, b in pairs:
             diff = util[a] - util[b]
@@ -131,7 +141,7 @@ def plots(rows):
     plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
                          "axes.edgecolor": "#8a8a85", "axes.labelcolor": "#3d3d3a", "xtick.color": "#3d3d3a",
                          "ytick.color": "#3d3d3a", "grid.color": "#e6e5e0"})
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.4 * len(METHODS), 4.2), sharey=True)
     for ax, sc in zip(axes, SCENARIOS):
         data = [[100 * r["utilization"] for r in rows if r["scenario"] == sc and r["decoder"] == m] for m in METHODS]
         bp = ax.boxplot(data, widths=0.5, patch_artist=True, medianprops={"color": "#1f1f1e", "linewidth": 2},
@@ -142,7 +152,7 @@ def plots(rows):
         for k, (m, d) in enumerate(zip(METHODS, data), start=1):
             jitter = np.random.default_rng(k).uniform(-0.12, 0.12, len(d))
             ax.scatter(k + jitter, d, s=12, color=COLORS[m], edgecolor="white", linewidth=0.6, zorder=3)
-        ax.set_xticks(range(1, 4), ["A\nRejilla", "B\nPE + gravedad", "C\nPE + compactación"])
+        ax.set_xticks(range(1, len(METHODS) + 1), [SHORT[m] for m in METHODS])
         ax.set_title(f"Listas: {sc}", loc="left", fontsize=11, color="#1f1f1e")
         ax.yaxis.grid(True)
         ax.set_axisbelow(True)
@@ -155,7 +165,8 @@ def plots(rows):
     x = np.arange(len(SCENARIOS))
     for k, m in enumerate(METHODS):
         means = [np.mean([r["time_s"] for r in rows if r["scenario"] == sc and r["decoder"] == m]) for sc in SCENARIOS]
-        bars = ax.bar(x + (k - 1) * 0.26, means, width=0.24, color=COLORS[m], label=NAMES[m])
+        width = 0.8 / len(METHODS)
+        bars = ax.bar(x + (k - (len(METHODS) - 1) / 2) * width, means, width=width * 0.92, color=COLORS[m], label=NAMES[m])
         for b, v in zip(bars, means):
             ax.annotate(f"{v:.2f}", (b.get_x() + b.get_width() / 2, v), ha="center", va="bottom", fontsize=8, color="#3d3d3a")
     ax.set_xticks(x, [f"Listas: {sc}" for sc in SCENARIOS])
@@ -169,10 +180,15 @@ def plots(rows):
 
 
 def main():
+    global METHODS, OUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seeds", type=int, default=30)
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--methods", nargs="+", default=list(METHODS), choices=ALL_METHODS)
+    ap.add_argument("--out", default="decoders", help="subcarpeta de results/ donde guardar")
     args = ap.parse_args()
+    METHODS = tuple(args.methods)
+    OUT = ROOT / "results" / args.out
     OUT.mkdir(parents=True, exist_ok=True)
 
     jobs = [(sc, s, m) for sc in SCENARIOS for s in range(args.seeds) for m in METHODS]

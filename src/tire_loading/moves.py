@@ -27,7 +27,9 @@ def remove(seq: list[Gene], indices) -> list[Gene]:
     """Saca del camión las ruedas de `indices`: pierden su posición y pasan al final."""
     out = set(indices)
     kept = [g for i, g in enumerate(seq) if i not in out]
-    removed = [(_unpack(seq[i])[0], _unpack(seq[i])[1]) for i in sorted(out)]
+    # (código, eje, sin posición, posición anterior): la posición anterior no se usa para
+    # colocar nada; solo indica al decodificador dónde está el hueco
+    removed = [(_unpack(seq[i])[0], _unpack(seq[i])[1], None, _unpack(seq[i])[2]) for i in sorted(out)]
     return kept + removed
 
 
