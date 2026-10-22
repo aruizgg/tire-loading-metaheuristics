@@ -1,0 +1,17 @@
+{
+  "truck": {"length": 13.62, "width": 2.48, "height": 2.65},
+  "tires": [
+    {"type": "R1",  "size": "165/70", "category": "Turismo",  "width": 0.165, "diameter": 0.5866, "units": 15},
+    {"type": "R2",  "size": "195/65", "category": "Turismo",  "width": 0.195, "diameter": 0.6345, "units": 15},
+    {"type": "R3",  "size": "205/55", "category": "Turismo",  "width": 0.205, "diameter": 0.6319, "units": 15},
+    {"type": "R4",  "size": "225/75", "category": "Vehículo", "width": 0.225, "diameter": 0.7439, "units": 15},
+    {"type": "R5",  "size": "235/65", "category": "Vehículo", "width": 0.235, "diameter": 0.7119, "units": 15},
+    {"type": "R6",  "size": "275/70", "category": "Camión",   "width": 0.275, "diameter": 0.9565, "units": 15},
+    {"type": "R7",  "size": "315/70", "category": "Camión",   "width": 0.315, "diameter": 1.0125, "units": 15},
+    {"type": "R8",  "size": "315/80", "category": "Camión",   "width": 0.315, "diameter": 1.0755, "units": 15},
+    {"type": "R9",  "size": "385/65", "category": "Camión",   "width": 0.385, "diameter": 1.0720, "units": 15},
+    {"type": "R10", "size": "600/70", "category": "Agrícola", "width": 0.600, "diameter": 1.6020, "units": 15},
+    {"type": "R11", "size": "650/65", "category": "Agrícola", "width": 0.650, "diameter": 1.9118, "units": 15},
+    {"type": "R12", "size": "710/70", "category": "Agrícola", "width": 0.710, "diameter": 2.0608, "units": 15}
+  ]
+}
