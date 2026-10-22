@@ -16,7 +16,7 @@ Genera `results/test_orientation.json` con tres ruedas R12, una en cada orientac
 python scripts/make_test_json.py
 ```
 
-**Para qué sirve:** comprobar en el visor dónde está el origen y cómo se dibuja cada orientación. Ya está verificado: el origen está en la esquina del suelo y las orientaciones son las de `docs/modelo.md`.
+**Para qué sirve:** comprobar en el visor dónde está el origen y cómo se dibuja cada orientación. Ya está verificado: el origen está en la esquina del suelo y las orientaciones son las de `docs/01_modelo.md`.
 
 ### `scripts/random_solution.py`: soluciones aleatorias factibles
 
@@ -37,6 +37,22 @@ python scripts/random_solution.py --seed 7 --mode touching --n 80
 
 **Para qué sirve:** validar en el visor la geometría (contención, no solapamiento, orientaciones y formato JSON). **No es un algoritmo de optimización:** las ruedas flotan y el aprovechamiento ronda el 15 %.
 
+### `scripts/compare_decoders.py`: comparar los decodificadores
+
+Decodifica las mismas listas de ruedas con los decodificadores A, B y C y compara aprovechamiento, ruedas cargadas y tiempo, con tests estadísticos (Friedman y Wilcoxon). Hay dos escenarios: listas en orden aleatorio y listas ordenadas por volumen decreciente.
+
+```
+python scripts/compare_decoders.py              # 30 listas por escenario (tarda unos minutos)
+python scripts/compare_decoders.py --seeds 3    # prueba rápida
+```
+
+| Opción | Por defecto | Significado |
+|---|---|---|
+| `--seeds` | 30 | Listas por escenario (semillas 0, 1, …) |
+| `--workers` | 2 | Procesos en paralelo |
+
+Escribe en `results/decoders/`: `runs.csv` (datos brutos), `summary.md` (tablas y tests), `utilization.png`, `time.png` y `best_A.json`, `best_B.json` y `best_C.json` (la mejor carga de cada uno, para abrir en el visor). El análisis está en `docs/02_decodificador.md`.
+
 ---
 
 ## Módulos (`src/tire_loading/`)
@@ -47,6 +63,7 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 |---|---|
 | `instance.py` | `load_instance()` lee `data/tires.json` y devuelve el camión y los 12 tipos (`width`, `diameter`, `radius`, `volume`, `units`). `type_by_code("R7")` busca un tipo por su código. |
 | `geometry.py` | `Placement(tire, axis, center)` es una rueda colocada (`axis`: 0 = X, 1 = Y, 2 = Z). `half_extents()` devuelve las semiextensiones, `inside_truck()` comprueba la contención (R3), `overlap()` el no solapamiento exacto (R4) e `is_feasible()` la solución completa. `empty_volume()` y `utilization()` calculan la función objetivo. |
+| `decoder.py` | `decode(instancia, secuencia, method="C")` convierte una lista de pares `(código, eje)` en una carga factible y apoyada; `method` puede ser `"A"`, `"B"` o `"C"`. `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `support_gap()` comprueba que ninguna rueda flote. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 
 **Ejemplo:**

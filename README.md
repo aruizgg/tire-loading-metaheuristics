@@ -8,15 +8,18 @@ Given an inventory of 12 tire types (15 units each) and a 13.62 × 2.48 × 2.65 
 
 ```
 data/tires.json            Instance: truck dimensions and tire inventory
-docs/modelo.md             Mathematical model (Spanish)
-docs/metaheuristicas.md    Metaheuristics design (Spanish, in progress)
+docs/01_modelo.md          Mathematical model (Spanish)
+docs/02_decodificador.md   Decoder design and comparison of variants A, B, C (Spanish)
+docs/03_metaheuristicas.md Metaheuristics design (Spanish, in progress)
 docs/herramientas.md       How to use the scripts and modules (Spanish)
 src/tire_loading/
     instance.py            Sets and parameters (tire types, volumes, truck)
     geometry.py            Orientations, containment and exact non-overlap test
     io_json.py             Export/import of solutions in the required JSON format
+    decoder.py             Decoders: tire sequence -> feasible load (variants A, B, C)
 scripts/make_test_json.py  Test file to check origin and orientations in the viewer
 scripts/random_solution.py Random feasible solutions to validate the geometry in the viewer
+scripts/compare_decoders.py Experimental comparison of the three decoders
 tests/                     Unit tests (pytest)
 results/                   Output JSON files and experiment results
 ```
