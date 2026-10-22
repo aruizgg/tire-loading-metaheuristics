@@ -64,6 +64,8 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 | `instance.py` | `load_instance()` lee `data/tires.json` y devuelve el camión y los 12 tipos (`width`, `diameter`, `radius`, `volume`, `units`). `type_by_code("R7")` busca un tipo por su código. |
 | `geometry.py` | `Placement(tire, axis, center)` es una rueda colocada (`axis`: 0 = X, 1 = Y, 2 = Z). `half_extents()` devuelve las semiextensiones, `inside_truck()` comprueba la contención (R3), `overlap()` el no solapamiento exacto (R4) e `is_feasible()` la solución completa. `empty_volume()` y `utilization()` calculan la función objetivo. |
 | `decoder.py` | `decode(instancia, secuencia, method="C")` convierte una lista de pares `(código, eje)` en una carga factible y apoyada; `method` puede ser `"A"`, `"B"` o `"C"`. `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `support_gap()` comprueba que ninguna rueda flote. |
+| `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, max_evaluations)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `BudgetExhausted` al agotar el presupuesto y guarda la mejor solución (`best`) y la curva de convergencia (`history`). `run_algorithm(nombre, algoritmo, instancia, seed, max_evaluations, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
+| `random_search.py` | Búsqueda aleatoria: ejemplo mínimo de algoritmo para el marco y línea base de comparación. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 
 **Ejemplo:**
@@ -80,6 +82,42 @@ p = Placement(r12, 2, (e[0], e[1], e[2]))     # en la esquina del suelo
 print(is_feasible([p], inst.truck), utilization([p], inst.truck))
 save_solution("results/ejemplo.json", "ejemplo", [p])
 ```
+
+---
+
+## Cómo escribir una metaheurística
+
+Cada metaheurística es una función que recibe el `Evaluator`, un generador aleatorio y sus parámetros. Solo puede evaluar soluciones con `ev.evaluate()`, así que todas usan el mismo decodificador, la misma función objetivo y el mismo presupuesto. No hace falta que controle cuándo parar: al agotarse el presupuesto, `evaluate` lanza una excepción y el marco termina la ejecución.
+
+```python
+# src/tire_loading/mi_algoritmo.py
+import random
+from .framework import Evaluator
+
+def mi_algoritmo(ev: Evaluator, rng: random.Random, parametro: float = 0.5) -> None:
+    sol = ...                              # lista de (código, eje)
+    res = ev.evaluate(sol)                 # res.utilization, res.empty_volume, res.placements
+    while True:
+        vecino = ...
+        res_v = ev.evaluate(vecino)
+        ...
+```
+
+Para ejecutarla:
+
+```python
+from tire_loading.instance import load_instance
+from tire_loading.framework import run_algorithm
+from tire_loading.mi_algoritmo import mi_algoritmo
+
+rec = run_algorithm("Mi algoritmo", mi_algoritmo, load_instance(), seed=0, max_evaluations=500, parametro=0.3)
+print(rec.utilization, rec.evaluations, rec.time_s)
+rec.save("results/prueba.json")
+```
+
+`src/tire_loading/random_search.py` es un ejemplo completo de cuatro líneas.
+
+**Ojo con el tiempo:** cada evaluación decodifica la lista completa y tarda entre 0,3 y 0,8 s. Para pruebas, usad presupuestos pequeños (20-50 evaluaciones).
 
 ---
 
