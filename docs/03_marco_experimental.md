@@ -14,7 +14,7 @@ El marco tiene dos piezas:
   - cuenta cada evaluación;
   - detiene la ejecución cuando se cumple el criterio de parada (apartado 4);
   - recuerda la mejor solución encontrada;
-  - registra la curva de convergencia: en qué evaluación se encontró cada mejora.
+  - registra la curva de convergencia: en qué evaluación **y en qué instante (segundos desde el inicio)** se encontró cada mejora.
 
 - **El ejecutor** (`run_algorithm`). Lanza una metaheurística con una semilla y el criterio de parada común, mide el tiempo y, al terminar, recoge los resultados en un registro (`RunRecord`).
 
@@ -64,11 +64,12 @@ El registro de cada ejecución contiene todo lo que pide el apartado 10:
 | Unidades cargadas de cada tipo | `R1` … `R12` |
 | Número de evaluaciones realizadas | `evaluations` |
 | Evaluación en que se encontró la mejor solución | `last_improvement` |
+| Tiempo hasta encontrar la mejor solución (s) | `time_to_best_s` |
 | Motivo de parada (estancamiento o tope) | `stop_reason` |
 | Tiempo de ejecución (s) | `time_s` |
 | Factibilidad de la solución | `feasible` |
 
-Se guardan también el decodificador, el criterio de parada (X y tope), los parámetros del algoritmo y la curva de convergencia.
+Se guardan también el decodificador, el criterio de parada (X y tope), los parámetros del algoritmo, contadores propios de cada algoritmo (`stats`) y la curva de convergencia, con la evaluación, el aprovechamiento y el tiempo transcurrido en cada mejora. Así se puede estudiar la convergencia tanto en evaluaciones como en tiempo.
 
 Para **reconstruir la mejor carga** se guardan la mejor lista de ruedas y las posiciones de cada rueda en el formato JSON del visor. Como el decodificador es determinista, la lista basta para reproducir la carga exacta, y las posiciones permiten abrirla directamente en el visor.
 

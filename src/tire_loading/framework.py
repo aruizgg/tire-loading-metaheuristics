@@ -64,7 +64,11 @@ class Evaluator:
         self.evaluations = 0
         self.last_improvement = 0                    # evaluación en que se encontró la mejor solución
         self.best: Evaluation | None = None
-        self.history: list[tuple[int, float]] = []   # (evaluación, mejor aprovechamiento hasta ese momento)
+        # curva de convergencia: (evaluación, mejor aprovechamiento hasta ese momento, segundos desde el inicio)
+        self.history: list[tuple[int, float, float]] = []
+        self.time_to_best = 0.0                      # segundos hasta encontrar la mejor solución
+        self._t0 = time.perf_counter()               # el reloj empieza al crear el evaluador
+        self.stats: dict = {}                        # contadores propios de cada algoritmo (p. ej. iteraciones)
 
     @property
     def stop_reason(self) -> str | None:
@@ -74,6 +78,11 @@ class Evaluator:
         if self.evaluations - self.last_improvement >= self.patience:
             return "estancamiento"
         return None
+
+    @property
+    def elapsed(self) -> float:
+        """Segundos transcurridos desde que se creó el evaluador."""
+        return time.perf_counter() - self._t0
 
     def evaluate(self, sequence: Sequence[Gene]) -> Evaluation:
         if self.stop_reason:
@@ -87,7 +96,8 @@ class Evaluator:
         if self.best is None or res.empty_volume < self.best.empty_volume - 1e-12:
             self.best = res
             self.last_improvement = self.evaluations
-            self.history.append((self.evaluations, res.utilization))
+            self.time_to_best = self.elapsed
+            self.history.append((self.evaluations, res.utilization, self.time_to_best))
         return res
 
 
@@ -107,6 +117,7 @@ class RunRecord:
     counts: dict[str, int]
     evaluations: int
     last_improvement: int       # evaluación en que se encontró la mejor solución
+    time_to_best_s: float       # segundos hasta encontrar la mejor solución
     stop_reason: str            # 'estancamiento' o 'tope'
     time_s: float
     feasible: bool
@@ -114,7 +125,8 @@ class RunRecord:
     patience: int
     max_evaluations: int
     params: dict = field(default_factory=dict)
-    history: list[tuple[int, float]] = field(default_factory=list)
+    stats: dict = field(default_factory=dict)
+    history: list[tuple[int, float, float]] = field(default_factory=list)
     best_sequence: list[Gene] = field(default_factory=list)
     best_placements: list[Placement] = field(default_factory=list)
 
@@ -125,9 +137,11 @@ class RunRecord:
             "objective": self.objective, "utilization": self.utilization,
             "n_loaded": self.n_loaded, **self.counts,
             "evaluations": self.evaluations, "last_improvement": self.last_improvement,
+            "time_to_best_s": self.time_to_best_s,
             "stop_reason": self.stop_reason, "time_s": self.time_s,
             "feasible": self.feasible, "decoder": self.decoder,
             "patience": self.patience, "max_evaluations": self.max_evaluations,
+            "stats": json.dumps(self.stats, sort_keys=True),
         }
 
     def save(self, path: str | Path) -> None:
@@ -148,26 +162,27 @@ def run_algorithm(name: str, algorithm: Algorithm, instance: Instance, seed: int
                   decoder: str = "B", **params) -> RunRecord:
     """Ejecuta una metaheurística con una semilla hasta que se cumple el criterio de parada."""
     rng = random.Random(seed)
-    ev = Evaluator(instance, patience, max_evaluations, decoder)
-    t0 = time.perf_counter()
+    ev = Evaluator(instance, patience, max_evaluations, decoder)   # el reloj empieza aquí
     try:
         algorithm(ev, rng, **params)
     except StopSearch:
         pass
-    elapsed = time.perf_counter() - t0
+    elapsed = ev.elapsed
     best = ev.best
     if best is None:
         raise RuntimeError(f"{name} no ha evaluado ninguna solución")
     counts = {t.code: 0 for t in instance.types}
     for p in best.placements:
         counts[p.tire.code] += 1
-    history = ev.history + [(ev.evaluations, best.utilization)]
+    history = ev.history + [(ev.evaluations, best.utilization, elapsed)]
     return RunRecord(
         metaheuristic=name, seed=seed, objective=best.empty_volume,
         utilization=best.utilization, n_loaded=len(best.placements), counts=counts,
         evaluations=ev.evaluations, last_improvement=ev.last_improvement,
+        time_to_best_s=ev.time_to_best,
         stop_reason=ev.stop_reason or "fin del algoritmo", time_s=elapsed,
         feasible=is_feasible(best.placements, instance.truck),
         decoder=decoder, patience=patience, max_evaluations=max_evaluations, params=params,
+        stats=dict(ev.stats),
         history=history, best_sequence=best.sequence, best_placements=best.placements,
     )

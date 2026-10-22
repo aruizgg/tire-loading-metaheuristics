@@ -50,5 +50,8 @@ def test_run_is_reproducible_and_complete(tmp_path):
     assert a.stop_reason in ("estancamiento", "tope")
     assert a.utilization == b.utilization and a.best_sequence == b.best_sequence
     assert sum(a.counts.values()) == a.n_loaded
+    # tiempos: crecientes, el de la mejor solución no supera al total
+    times = [t for _, _, t in a.history]
+    assert times == sorted(times) and 0 <= a.time_to_best_s <= a.time_s
     a.save(tmp_path / "run.json")
     assert (tmp_path / "run.json").stat().st_size > 0

@@ -58,9 +58,9 @@ Escribe en `results/decoders/`: `runs.csv` (datos brutos), `summary.md` (tablas 
 Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–119) y el criterio de parada común (500 evaluaciones seguidas sin mejora, con tope de 5 000), y guarda los resultados en `results/tuning/<algoritmo>/<nombre>.csv` y la mejor carga en `<nombre>_best.json`. **Ojo con los nombres**: Windows no distingue mayúsculas de minúsculas, así que `K10` y `k10` serían el mismo archivo.
 
 ```
-python scripts/tune.py run sa base                                 # parámetros por defecto
-python scripts/tune.py run sa t50 --set t0=50                      # cambiando un parámetro
-python scripts/tune.py summary sa --ref base                       # tabla comparativa (y summary.md)
+python scripts/tune.py run ils base                                # parámetros por defecto
+python scripts/tune.py run ils k2 --set strength=2                 # cambiando un parámetro
+python scripts/tune.py summary ils --ref base                      # tabla comparativa (y summary.md)
 ```
 
 | Opción | Por defecto | Significado |
@@ -83,7 +83,8 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 | `instance.py` | `load_instance()` lee `data/tires.json` y devuelve el camión y los 12 tipos (`width`, `diameter`, `radius`, `volume`, `units`). `type_by_code("R7")` busca un tipo por su código. |
 | `geometry.py` | `Placement(tire, axis, center)` es una rueda colocada (`axis`: 0 = X, 1 = Y, 2 = Z). `half_extents()` devuelve las semiextensiones, `inside_truck()` comprueba la contención (R3), `overlap()` el no solapamiento exacto (R4) e `is_feasible()` la solución completa. `empty_volume()` y `utilization()` calculan la función objetivo. |
 | `decoder.py` | `decode(instancia, secuencia, method="B")` convierte una lista de pares `(código, eje)` en una carga factible y apoyada; `method` puede ser `"A"`, `"B"` o `"C"`. `Decoder(instancia, method="B")` hace lo mismo con `.decode(secuencia)`, pero reutiliza el principio de listas ya decodificadas: mismo resultado y mucho más rápido cuando se decodifican listas parecidas (es el que usa el `Evaluator`). `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `support_gap()` comprueba que ninguna rueda flote. `placed_flags(secuencia, carga)` indica qué ruedas de la lista se cargaron. |
-| `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, patience=500, max_evaluations=5000)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `StopSearch` cuando pasan `patience` evaluaciones seguidas sin mejora (o al llegar al tope) y guarda la mejor solución (`best`), la evaluación en que se encontró (`last_improvement`) y la curva de convergencia (`history`). `run_algorithm(nombre, algoritmo, instancia, seed, patience=500, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
+| `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, patience=500, max_evaluations=5000)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `StopSearch` cuando pasan `patience` evaluaciones seguidas sin mejora (o al llegar al tope) y guarda la mejor solución (`best`), la evaluación y el tiempo en que se encontró (`last_improvement`, `time_to_best`) y la curva de convergencia (`history`: evaluación, aprovechamiento y segundos de cada mejora). `run_algorithm(nombre, algoritmo, instancia, seed, patience=500, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
+| `ils.py` | Iterated Local Search: `ils(ev, rng, max_fails=100, strength=5, w_insert=0.2, w_reorient=0.4, w_swap=0.4)`. Anota en `ev.stats` las perturbaciones realizadas y aceptadas. Diseño en `04_metaheuristicas.md`. |
 | `random_search.py` | Búsqueda aleatoria: ejemplo mínimo de algoritmo para el marco y línea base de comparación. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 

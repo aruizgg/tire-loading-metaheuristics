@@ -31,11 +31,13 @@ sys.path.insert(0, str(ROOT / "src"))
 import numpy as np  # noqa: E402
 
 from tire_loading.framework import DEFAULT_PATIENCE, run_algorithm  # noqa: E402
+from tire_loading.ils import ils  # noqa: E402
 from tire_loading.instance import load_instance  # noqa: E402
 from tire_loading.io_json import to_dict  # noqa: E402
 from tire_loading.random_search import random_search  # noqa: E402
 
 ALGORITHMS = {
+    "ils": ils,
     "random": random_search,
 }
 TUNING_SEEDS = list(range(100, 120))   # 20 semillas de ajuste (la primera ronda de cribado del ILS usó 100-109)
@@ -85,7 +87,8 @@ def cmd_run(args):
         w.writerows(rows)
     u = np.array([100 * r["utilization"] for r in rows])
     print(f"{args.algorithm}/{args.name} {params}: media {u.mean():.2f} %, desv. {u.std(ddof=1):.2f}, "
-          f"mín {u.min():.2f}, máx {u.max():.2f}, tiempo medio {np.mean([r['time_s'] for r in rows]):.0f} s "
+          f"mín {u.min():.2f}, máx {u.max():.2f}, evaluaciones {np.mean([r['evaluations'] for r in rows]):.0f}, "
+          f"hasta la mejor {np.mean([r['time_to_best_s'] for r in rows]):.0f} s, tiempo medio {np.mean([r['time_s'] for r in rows]):.0f} s "
           f"-> {path.relative_to(ROOT)}")
 
 
@@ -101,16 +104,16 @@ def cmd_summary(args):
     if not configs:
         sys.exit(f"No hay configuraciones en {folder}")
     ref = configs.get(args.ref) if args.ref else None
-    lines = [f"| Configuración | Parámetros | Semillas | Aprov. medio (%) | Desv. típ. | Mediana | Mín | Máx | Eval. hasta la mejor (media) | Evaluaciones totales (media) | Tiempo medio (s) |"
+    lines = [f"| Configuración | Parámetros | Semillas | Aprov. medio (%) | Desv. típ. | Mediana | Mín | Máx | Eval. hasta la mejor (media) | Evaluaciones totales (media) | Tiempo hasta la mejor (media, s) | Tiempo total (media, s) |"
              + (f" Δ mediana vs {args.ref} (p.p.) | p (Wilcoxon) |" if ref else ""),
-             "|---|---|---|---|---|---|---|---|---|---|---|" + ("---|---|" if ref else "")]
+             "|---|---|---|---|---|---|---|---|---|---|---|---|" + ("---|---|" if ref else "")]
     for name, rows in configs.items():
         seeds = sorted(rows)
         u = np.array([100 * float(rows[s]["utilization"]) for s in seeds])
         last_impr = [int(rows[s]["last_improvement"]) for s in seeds]
         total_ev = [int(rows[s]["evaluations"]) for s in seeds]
         line = (f"| {name} | `{rows[seeds[0]]['params']}` | {len(seeds)} | {u.mean():.2f} | {u.std(ddof=1):.2f} | {np.median(u):.2f} "
-                f"| {u.min():.2f} | {u.max():.2f} | {np.mean(last_impr):.0f} | {np.mean(total_ev):.0f} | {np.mean([float(rows[s]['time_s']) for s in seeds]):.0f} |")
+                f"| {u.min():.2f} | {u.max():.2f} | {np.mean(last_impr):.0f} | {np.mean(total_ev):.0f} | {np.mean([float(rows[s]['time_to_best_s']) for s in seeds]):.0f} | {np.mean([float(rows[s]['time_s']) for s in seeds]):.0f} |")
         if ref:
             common = [s for s in seeds if s in ref]
             a = np.array([100 * float(rows[s]["utilization"]) for s in common])
