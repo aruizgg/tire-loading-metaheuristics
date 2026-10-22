@@ -22,7 +22,8 @@ import csv
 import inspect
 import json
 import sys
-from concurrent.futures import ProcessPoolExecutor
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,12 +73,36 @@ def run_one(job):
 def cmd_run(args):
     params = dict(kv.split("=", 1) for kv in args.set)
     params = {k: parse_value(v) for k, v in params.items()}
-    jobs = [(args.algorithm, s, args.patience, params) for s in args.seeds]
-    with ProcessPoolExecutor(max_workers=args.workers) as ex:
-        results = list(ex.map(run_one, jobs))
-    rows = [r for r, _ in results]
     out = OUT / args.algorithm
     out.mkdir(parents=True, exist_ok=True)
+
+    # Cada semilla terminada se guarda al momento en <nombre>.partial.jsonl. Si el proceso
+    # se corta, al relanzar el mismo comando se reutilizan las semillas ya hechas.
+    partial = out / f"{args.name}.partial.jsonl"
+    signature = json.dumps({"params": full_params(args.algorithm, params), "patience": args.patience}, sort_keys=True)
+    done_by_seed = {}
+    if partial.exists():
+        for line in partial.read_text(encoding="utf-8").splitlines():
+            rec = json.loads(line)
+            if rec["signature"] == signature:
+                done_by_seed[rec["row"]["seed"]] = (rec["row"], rec["solution"])
+        if done_by_seed:
+            print(f"  Se reutilizan {len(done_by_seed)} semillas ya terminadas de {partial.name}", flush=True)
+
+    jobs = [(args.algorithm, s, args.patience, params) for s in args.seeds if s not in done_by_seed]
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(max_workers=args.workers) as ex, open(partial, "a", encoding="utf-8") as fp:
+        futures = [ex.submit(run_one, job) for job in jobs]
+        for done, fut in enumerate(as_completed(futures), start=len(done_by_seed) + 1):
+            row, solution = fut.result()
+            done_by_seed[row["seed"]] = (row, solution)
+            fp.write(json.dumps({"signature": signature, "row": row, "solution": solution}) + "\n")
+            fp.flush()
+            print(f"  [{done}/{len(args.seeds)}] semilla {row['seed']}: {100 * row['utilization']:.2f} %, "
+                  f"{row['evaluations']} evaluaciones, {row['time_s']:.0f} s "
+                  f"(transcurrido {time.perf_counter() - t0:.0f} s)", flush=True)
+    results = [done_by_seed[s] for s in args.seeds]
+    rows = [r for r, _ in results]
     k = max(range(len(rows)), key=lambda i: rows[i]["utilization"])   # mejor carga, para el visor
     (out / f"{args.name}_best.json").write_text(json.dumps(results[k][1], indent=2), encoding="utf-8")
     path = out / f"{args.name}.csv"
@@ -85,6 +110,7 @@ def cmd_run(args):
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
+    partial.unlink()                                  # ya está todo en el CSV
     u = np.array([100 * r["utilization"] for r in rows])
     print(f"{args.algorithm}/{args.name} {params}: media {u.mean():.2f} %, desv. {u.std(ddof=1):.2f}, "
           f"mín {u.min():.2f}, máx {u.max():.2f}, evaluaciones {np.mean([r['evaluations'] for r in rows]):.0f}, "

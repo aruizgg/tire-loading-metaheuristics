@@ -70,7 +70,7 @@ python scripts/tune.py summary ils --ref base                      # tabla compa
 | `--patience` | 500 | X: evaluaciones seguidas sin mejora para parar |
 | `--workers` | 2 | Procesos en paralelo |
 
-Cada configuración tarda unos 11 minutos con 2 procesos. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
+Cada configuración tarda entre 30 y 60 minutos con 2 procesos (depende de cuándo se estanque cada ejecución); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
 
 ---
 
