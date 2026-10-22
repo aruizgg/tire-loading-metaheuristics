@@ -19,12 +19,11 @@ src/tire_loading/
     io_json.py                  Export/import of solutions in the required JSON format
     decoder.py                  Decoders: tire sequence -> feasible load (variants A, B, C)
     framework.py                Common framework: evaluation budget, best solution, run records
-    ils.py                      Iterated Local Search
     random_search.py            Random search baseline (minimal example of the framework)
 scripts/make_test_json.py       Test file to check origin and orientations in the viewer
 scripts/random_solution.py      Random feasible solutions to validate the geometry in the viewer
 scripts/compare_decoders.py     Experimental comparison of the three decoders
-scripts/tune.py                 Parameter tuning runs (tuning seeds 100-109, 500 evaluations)
+scripts/tune.py                 Parameter tuning runs (tuning seeds 100-119, stagnation stopping)
 tests/                          Unit tests (pytest)
 results/                        Output JSON files and experiment results
 ```

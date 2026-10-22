@@ -12,11 +12,11 @@ El marco tiene dos piezas:
 
 - **El evaluador** (`Evaluator`). Es la única forma que tiene una metaheurística de saber lo buena que es una solución. Recibe una lista de ruedas (tipo y orientación), la decodifica en una carga y devuelve su espacio vacío y su aprovechamiento. Además:
   - cuenta cada evaluación;
-  - cuando se agota el presupuesto, detiene la ejecución;
+  - detiene la ejecución cuando se cumple el criterio de parada (apartado 4);
   - recuerda la mejor solución encontrada;
   - registra la curva de convergencia: en qué evaluación se encontró cada mejora.
 
-- **El ejecutor** (`run_algorithm`). Lanza una metaheurística con una semilla y un presupuesto, mide el tiempo y, al terminar, recoge los resultados en un registro (`RunRecord`).
+- **El ejecutor** (`run_algorithm`). Lanza una metaheurística con una semilla y el criterio de parada común, mide el tiempo y, al terminar, recoge los resultados en un registro (`RunRecord`).
 
 Cada metaheurística es una función que recibe el evaluador, un generador de números aleatorios y sus parámetros. No decide cuándo parar ni cómo se calcula la calidad de una solución: eso lo hace el marco.
 
@@ -26,19 +26,23 @@ Cada metaheurística es una función que recibe el evaluador, un generador de n�
 |---|---|
 | Mismo problema, ruedas, camión y restricciones | Las tres leen la misma instancia (`data/tires.json`) y colocan las ruedas con el mismo decodificador (B, ver `02_decodificador.md`), que solo genera cargas factibles. |
 | Misma definición de calidad | Las tres evalúan con la misma función: espacio vacío del camión (ver `01_modelo.md`). |
-| Presupuesto equivalente y condición de parada comparable | Todas paran al alcanzar el mismo número de evaluaciones. Lo controla el evaluador, no cada algoritmo. |
+| Presupuesto equivalente y condición de parada comparable | Todas usan el mismo criterio de parada: X evaluaciones seguidas sin mejorar la mejor solución, con el mismo tope de seguridad. Lo controla el evaluador, no cada algoritmo. Como el número de evaluaciones que usa cada ejecución varía, se registra y se tiene en cuenta en el análisis (apartado 4). |
 | Mismas semillas | Cada ejecución recibe una semilla, de la que sale todo el azar del algoritmo. Se usarán las mismas semillas para las tres metaheurísticas. |
 | Mismo equipo | Todas las ejecuciones definitivas se lanzarán en el mismo ordenador. |
 
-## 4. Por qué el presupuesto se mide en evaluaciones
+## 4. Criterio de parada
 
-El presupuesto podría medirse en tiempo o en número de evaluaciones. Se ha elegido **número de evaluaciones**, porque:
+Todas las metaheurísticas usan **el mismo criterio de parada, por estancamiento**: la ejecución termina cuando pasan **X evaluaciones seguidas sin mejorar la mejor solución encontrada**. Una evaluación es una llamada al decodificador; cuenta siempre, aunque la solución ya se hubiera evaluado antes. Cada vez que se encuentra una solución mejor, la cuenta vuelve a cero.
 
-- **No depende del ordenador**: el mismo experimento da el mismo resultado en cualquier equipo, así que es reproducible.
-- **No depende de lo bien optimizado que esté el código** de cada metaheurística, sino de lo bien que elige qué soluciones probar, que es lo que se quiere comparar.
-- **Casi todo el tiempo de cálculo está en el decodificador**, que es común a las tres. Por tanto, el mismo número de evaluaciones supone un esfuerzo de cálculo muy parecido.
+Además hay un **tope de seguridad de 5 000 evaluaciones**, igual para todas, por si una ejecución no llegara a estancarse nunca. Se registra cuál de los dos motivos detuvo cada ejecución (`stop_reason`).
 
-Una evaluación es una llamada al decodificador. Cuenta siempre, aunque la solución ya se hubiera evaluado antes. El tiempo de ejecución se registra igualmente, como información adicional.
+**Valor de X:** pendiente de fijar con pruebas. Será el mismo para las tres metaheurísticas.
+
+**Por qué este criterio.** Cada algoritmo se ejecuta mientras sigue encontrando mejoras y se detiene cuando deja de progresar, en lugar de cortarlo a un número fijo de evaluaciones que puede ser demasiado corto para unos y demasiado largo para otros.
+
+**Consecuencia para la comparación.** Con este criterio, cada ejecución usa un número distinto de evaluaciones, así que la calidad de la solución no se puede comparar sin mirar también el esfuerzo. Por eso se registran, para cada ejecución, las **evaluaciones totales** y la **evaluación en que se encontró la mejor solución**, y el análisis compara las metaheurísticas tanto en aprovechamiento como en evaluaciones y tiempo usados.
+
+Se mide en evaluaciones y no en tiempo porque el número de evaluaciones no depende del ordenador ni de lo optimizado que esté el código de cada metaheurística, y casi todo el tiempo de cálculo está en el decodificador, que es común. El tiempo de ejecución se registra igualmente, como información adicional.
 
 ## 5. Qué se registra en cada ejecución
 
@@ -53,10 +57,12 @@ El registro de cada ejecución contiene todo lo que pide el apartado 10:
 | Número total de ruedas cargadas | `n_loaded` |
 | Unidades cargadas de cada tipo | `R1` … `R12` |
 | Número de evaluaciones realizadas | `evaluations` |
+| Evaluación en que se encontró la mejor solución | `last_improvement` |
+| Motivo de parada (estancamiento o tope) | `stop_reason` |
 | Tiempo de ejecución (s) | `time_s` |
 | Factibilidad de la solución | `feasible` |
 
-Se guardan también el decodificador, el presupuesto, los parámetros del algoritmo y la curva de convergencia.
+Se guardan también el decodificador, el criterio de parada (X y tope), los parámetros del algoritmo y la curva de convergencia.
 
 Para **reconstruir la mejor carga** se guardan la mejor lista de ruedas y las posiciones de cada rueda en el formato JSON del visor. Como el decodificador es determinista, la lista basta para reproducir la carga exacta, y las posiciones permiten abrirla directamente en el visor.
 
@@ -64,7 +70,7 @@ La factibilidad se comprueba al final de cada ejecución con las funciones de re
 
 ## 6. Reproducibilidad
 
-Con la misma semilla, el mismo presupuesto y los mismos parámetros, una ejecución da **exactamente el mismo resultado**: el azar sale solo de la semilla y el decodificador es determinista. Está comprobado en `tests/test_framework.py`.
+Con la misma semilla, el mismo criterio de parada y los mismos parámetros, una ejecución da **exactamente el mismo resultado**: el azar sale solo de la semilla y el decodificador es determinista. Está comprobado en `tests/test_framework.py`.
 
 ## 7. Línea base: búsqueda aleatoria
 

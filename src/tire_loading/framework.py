@@ -4,15 +4,17 @@ Garantiza que todas se comparan en las mismas condiciones (apartado 8 del enunci
 
 * La única forma de evaluar una solución es `Evaluator.evaluate`, que usa el mismo
   decodificador y la misma función objetivo para todas.
-* El presupuesto se mide en **número de evaluaciones** (llamadas al decodificador).
-  Al agotarse, `evaluate` lanza `BudgetExhausted` y la ejecución termina.
+* Criterio de parada común (por estancamiento): la ejecución termina cuando pasan
+  `patience` evaluaciones seguidas (llamadas al decodificador) sin mejorar la mejor
+  solución encontrada, o al alcanzar un tope de seguridad de `max_evaluations`.
+  Entonces `evaluate` lanza `StopSearch` y la ejecución termina.
 * `run_algorithm` crea el generador aleatorio a partir de la semilla, mide el tiempo y
   devuelve un `RunRecord` con todo lo que pide el apartado 10.
 
 Una metaheurística es una función con esta forma:
 
     def mi_algoritmo(ev: Evaluator, rng: random.Random, **parametros) -> None:
-        while True:                        # se detiene sola al agotar el presupuesto
+        while True:                        # se detiene sola al cumplirse el criterio de parada
             sol = ...
             res = ev.evaluate(sol)         # res.utilization, res.empty_volume, ...
 
@@ -33,8 +35,11 @@ from .instance import Instance
 from .io_json import to_dict
 
 
-class BudgetExhausted(Exception):
-    """Se ha alcanzado el número máximo de evaluaciones."""
+DEFAULT_MAX_EVALUATIONS = 5000   # tope de seguridad: evita ejecuciones interminables
+
+
+class StopSearch(Exception):
+    """Se cumple el criterio de parada (estancamiento o tope de seguridad)."""
 
 
 @dataclass
@@ -46,36 +51,41 @@ class Evaluation:
 
 
 class Evaluator:
-    """Evalúa soluciones, cuenta las evaluaciones y recuerda la mejor."""
+    """Evalúa soluciones, cuenta las evaluaciones, recuerda la mejor y aplica el criterio de parada."""
 
-    def __init__(self, instance: Instance, max_evaluations: int, decoder: str = "B"):
+    def __init__(self, instance: Instance, patience: int,
+                 max_evaluations: int = DEFAULT_MAX_EVALUATIONS, decoder: str = "B"):
         self.instance = instance
-        self.max_evaluations = max_evaluations
+        self.patience = patience                     # evaluaciones seguidas sin mejora para parar
+        self.max_evaluations = max_evaluations       # tope de seguridad
         self.decoder = decoder
         self._decoder = Decoder(instance, decoder)   # con caché de prefijos: mismos resultados, más rápido
         self.evaluations = 0
+        self.last_improvement = 0                    # evaluación en que se encontró la mejor solución
         self.best: Evaluation | None = None
         self.history: list[tuple[int, float]] = []   # (evaluación, mejor aprovechamiento hasta ese momento)
 
     @property
-    def remaining(self) -> int:
-        return self.max_evaluations - self.evaluations
-
-    @property
-    def exhausted(self) -> bool:
-        return self.evaluations >= self.max_evaluations
+    def stop_reason(self) -> str | None:
+        """'tope' o 'estancamiento' si se cumple el criterio de parada; None si no."""
+        if self.evaluations >= self.max_evaluations:
+            return "tope"
+        if self.evaluations - self.last_improvement >= self.patience:
+            return "estancamiento"
+        return None
 
     def evaluate(self, sequence: Sequence[Gene]) -> Evaluation:
-        if self.exhausted:
-            raise BudgetExhausted
+        if self.stop_reason:
+            raise StopSearch
         seq = list(sequence)
         placements = self._decoder.decode(seq)
         self.evaluations += 1
         res = Evaluation(seq, placements,
                          utilization(placements, self.instance.truck),
                          empty_volume(placements, self.instance.truck))
-        if self.best is None or res.empty_volume < self.best.empty_volume:
+        if self.best is None or res.empty_volume < self.best.empty_volume - 1e-12:
             self.best = res
+            self.last_improvement = self.evaluations
             self.history.append((self.evaluations, res.utilization))
         return res
 
@@ -95,9 +105,12 @@ class RunRecord:
     n_loaded: int
     counts: dict[str, int]
     evaluations: int
+    last_improvement: int       # evaluación en que se encontró la mejor solución
+    stop_reason: str            # 'estancamiento' o 'tope'
     time_s: float
     feasible: bool
     decoder: str
+    patience: int
     max_evaluations: int
     params: dict = field(default_factory=dict)
     history: list[tuple[int, float]] = field(default_factory=list)
@@ -110,9 +123,10 @@ class RunRecord:
             "metaheuristic": self.metaheuristic, "seed": self.seed,
             "objective": self.objective, "utilization": self.utilization,
             "n_loaded": self.n_loaded, **self.counts,
-            "evaluations": self.evaluations, "time_s": self.time_s,
+            "evaluations": self.evaluations, "last_improvement": self.last_improvement,
+            "stop_reason": self.stop_reason, "time_s": self.time_s,
             "feasible": self.feasible, "decoder": self.decoder,
-            "max_evaluations": self.max_evaluations,
+            "patience": self.patience, "max_evaluations": self.max_evaluations,
         }
 
     def save(self, path: str | Path) -> None:
@@ -129,14 +143,15 @@ Algorithm = Callable[..., None]
 
 
 def run_algorithm(name: str, algorithm: Algorithm, instance: Instance, seed: int,
-                  max_evaluations: int, decoder: str = "B", **params) -> RunRecord:
-    """Ejecuta una metaheurística con una semilla y un presupuesto de evaluaciones."""
+                  patience: int, max_evaluations: int = DEFAULT_MAX_EVALUATIONS,
+                  decoder: str = "B", **params) -> RunRecord:
+    """Ejecuta una metaheurística con una semilla hasta que se cumple el criterio de parada."""
     rng = random.Random(seed)
-    ev = Evaluator(instance, max_evaluations, decoder)
+    ev = Evaluator(instance, patience, max_evaluations, decoder)
     t0 = time.perf_counter()
     try:
         algorithm(ev, rng, **params)
-    except BudgetExhausted:
+    except StopSearch:
         pass
     elapsed = time.perf_counter() - t0
     best = ev.best
@@ -149,8 +164,9 @@ def run_algorithm(name: str, algorithm: Algorithm, instance: Instance, seed: int
     return RunRecord(
         metaheuristic=name, seed=seed, objective=best.empty_volume,
         utilization=best.utilization, n_loaded=len(best.placements), counts=counts,
-        evaluations=ev.evaluations, time_s=elapsed,
+        evaluations=ev.evaluations, last_improvement=ev.last_improvement,
+        stop_reason=ev.stop_reason or "fin del algoritmo", time_s=elapsed,
         feasible=is_feasible(best.placements, instance.truck),
-        decoder=decoder, max_evaluations=max_evaluations, params=params,
+        decoder=decoder, patience=patience, max_evaluations=max_evaluations, params=params,
         history=history, best_sequence=best.sequence, best_placements=best.placements,
     )

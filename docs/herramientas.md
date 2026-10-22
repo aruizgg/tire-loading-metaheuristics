@@ -55,22 +55,22 @@ Escribe en `results/decoders/`: `runs.csv` (datos brutos), `summary.md` (tablas 
 
 ### `scripts/tune.py`: ajuste de parámetros
 
-Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–109) y el presupuesto común (500 evaluaciones), y guarda los resultados en `results/tuning/<algoritmo>/<nombre>.csv` y la mejor carga en `<nombre>_best.json`. **Ojo con los nombres**: Windows no distingue mayúsculas de minúsculas, así que `K10` y `k10` serían el mismo archivo.
+Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–119) y el criterio de parada común (X evaluaciones seguidas sin mejora, con tope de 5 000), y guarda los resultados en `results/tuning/<algoritmo>/<nombre>.csv` y la mejor carga en `<nombre>_best.json`. **Ojo con los nombres**: Windows no distingue mayúsculas de minúsculas, así que `K10` y `k10` serían el mismo archivo.
 
 ```
-python scripts/tune.py run ils base                          # parámetros por defecto
-python scripts/tune.py run ils k10 --set strength=10         # cambiando un parámetro
-python scripts/tune.py summary ils --ref base                # tabla comparativa (y summary.md)
+python scripts/tune.py run sa base --patience 200                  # parámetros por defecto
+python scripts/tune.py run sa t50 --patience 200 --set t0=50       # cambiando un parámetro
+python scripts/tune.py summary sa --ref base                       # tabla comparativa (y summary.md)
 ```
 
 | Opción | Por defecto | Significado |
 |---|---|---|
 | `--set` | — | Parámetros del algoritmo, como `nombre=valor` |
-| `--seeds` | 100 … 109 | Semillas |
-| `--budget` | 500 | Evaluaciones por ejecución |
+| `--seeds` | 100 … 119 | Semillas |
+| `--patience` | (obligatorio) | X: evaluaciones seguidas sin mejora para parar |
 | `--workers` | 2 | Procesos en paralelo |
 
-Cada configuración tarda unos 5–6 minutos con 2 procesos. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
+Cada configuración tarda unos 11 minutos con 2 procesos. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
 
 ---
 
@@ -83,8 +83,7 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 | `instance.py` | `load_instance()` lee `data/tires.json` y devuelve el camión y los 12 tipos (`width`, `diameter`, `radius`, `volume`, `units`). `type_by_code("R7")` busca un tipo por su código. |
 | `geometry.py` | `Placement(tire, axis, center)` es una rueda colocada (`axis`: 0 = X, 1 = Y, 2 = Z). `half_extents()` devuelve las semiextensiones, `inside_truck()` comprueba la contención (R3), `overlap()` el no solapamiento exacto (R4) e `is_feasible()` la solución completa. `empty_volume()` y `utilization()` calculan la función objetivo. |
 | `decoder.py` | `decode(instancia, secuencia, method="B")` convierte una lista de pares `(código, eje)` en una carga factible y apoyada; `method` puede ser `"A"`, `"B"` o `"C"`. `Decoder(instancia, method="B")` hace lo mismo con `.decode(secuencia)`, pero reutiliza el principio de listas ya decodificadas: mismo resultado y mucho más rápido cuando se decodifican listas parecidas (es el que usa el `Evaluator`). `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `support_gap()` comprueba que ninguna rueda flote. `placed_flags(secuencia, carga)` indica qué ruedas de la lista se cargaron. |
-| `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, max_evaluations)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `BudgetExhausted` al agotar el presupuesto y guarda la mejor solución (`best`) y la curva de convergencia (`history`). `run_algorithm(nombre, algoritmo, instancia, seed, max_evaluations, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
-| `ils.py` | Iterated Local Search: `ils(ev, rng, max_fails=20, strength=5, w_insert=0.5, w_reorient=0.25, w_swap=0.25, accept_ties=True)`. Diseño en `04_metaheuristicas.md`. |
+| `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, patience, max_evaluations=5000)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `StopSearch` cuando pasan `patience` evaluaciones seguidas sin mejora (o al llegar al tope) y guarda la mejor solución (`best`), la evaluación en que se encontró (`last_improvement`) y la curva de convergencia (`history`). `run_algorithm(nombre, algoritmo, instancia, seed, patience, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
 | `random_search.py` | Búsqueda aleatoria: ejemplo mínimo de algoritmo para el marco y línea base de comparación. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 
@@ -107,7 +106,7 @@ save_solution("results/ejemplo.json", "ejemplo", [p])
 
 ## Cómo escribir una metaheurística
 
-Cada metaheurística es una función que recibe el `Evaluator`, un generador aleatorio y sus parámetros. Solo puede evaluar soluciones con `ev.evaluate()`, así que todas usan el mismo decodificador, la misma función objetivo y el mismo presupuesto. No hace falta que controle cuándo parar: al agotarse el presupuesto, `evaluate` lanza una excepción y el marco termina la ejecución.
+Cada metaheurística es una función que recibe el `Evaluator`, un generador aleatorio y sus parámetros. Solo puede evaluar soluciones con `ev.evaluate()`, así que todas usan el mismo decodificador, la misma función objetivo y el mismo criterio de parada. No hace falta que controle cuándo parar: cuando se cumple el criterio (X evaluaciones seguidas sin mejora, o el tope), `evaluate` lanza una excepción y el marco termina la ejecución.
 
 ```python
 # src/tire_loading/mi_algoritmo.py
@@ -130,14 +129,14 @@ from tire_loading.instance import load_instance
 from tire_loading.framework import run_algorithm
 from tire_loading.mi_algoritmo import mi_algoritmo
 
-rec = run_algorithm("Mi algoritmo", mi_algoritmo, load_instance(), seed=0, max_evaluations=500, parametro=0.3)
+rec = run_algorithm("Mi algoritmo", mi_algoritmo, load_instance(), seed=0, patience=200, parametro=0.3)
 print(rec.utilization, rec.evaluations, rec.time_s)
 rec.save("results/prueba.json")
 ```
 
 `src/tire_loading/random_search.py` es un ejemplo completo de cuatro líneas.
 
-**Ojo con el tiempo:** cada evaluación tarda del orden de 0,1-0,2 s (menos si la lista se parece a otras evaluadas justo antes, gracias a la caché del decodificador). Para pruebas, usad presupuestos pequeños (20-50 evaluaciones).
+**Ojo con el tiempo:** cada evaluación tarda del orden de 0,1-0,2 s (menos si la lista se parece a otras evaluadas justo antes, gracias a la caché del decodificador). Para pruebas, usad un `patience` pequeño (20-50 evaluaciones).
 
 ---
 
