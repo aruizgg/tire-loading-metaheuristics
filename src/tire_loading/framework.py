@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
 
-from .decoder import Decoder, Gene
+from .decoder import Decoder, Gene, anchor_sequence
 from .geometry import Placement, empty_volume, is_feasible, utilization
 from .instance import Instance
 from .io_json import to_dict
@@ -55,11 +55,15 @@ class Evaluator:
     """Evalúa soluciones, cuenta las evaluaciones, recuerda la mejor y aplica el criterio de parada."""
 
     def __init__(self, instance: Instance, patience: int = DEFAULT_PATIENCE,
-                 max_evaluations: int = DEFAULT_MAX_EVALUATIONS, decoder: str = "B"):
+                 max_evaluations: int = DEFAULT_MAX_EVALUATIONS, decoder: str = "B",
+                 anchor: bool = False):
         self.instance = instance
         self.patience = patience                     # evaluaciones seguidas sin mejora para parar
         self.max_evaluations = max_evaluations       # tope de seguridad
         self.decoder = decoder
+        # anchor=True: la solución devuelta lleva fijada la posición de cada rueda cargada,
+        # de modo que al modificarla las demás ruedas se quedan donde estaban (localidad)
+        self.anchor = anchor
         self._decoder = Decoder(instance, decoder)   # con caché de prefijos: mismos resultados, más rápido
         self.evaluations = 0
         self.last_improvement = 0                    # evaluación en que se encontró la mejor solución
@@ -88,7 +92,9 @@ class Evaluator:
         if self.stop_reason:
             raise StopSearch
         seq = list(sequence)
-        placements = self._decoder.decode(seq)
+        placements, centers = self._decoder.decode_detailed(seq)
+        if self.anchor:
+            seq = anchor_sequence(seq, centers)
         self.evaluations += 1
         res = Evaluation(seq, placements,
                          utilization(placements, self.instance.truck),
@@ -159,10 +165,10 @@ Algorithm = Callable[..., None]
 
 def run_algorithm(name: str, algorithm: Algorithm, instance: Instance, seed: int,
                   patience: int = DEFAULT_PATIENCE, max_evaluations: int = DEFAULT_MAX_EVALUATIONS,
-                  decoder: str = "B", **params) -> RunRecord:
+                  decoder: str = "B", anchor: bool = False, **params) -> RunRecord:
     """Ejecuta una metaheurística con una semilla hasta que se cumple el criterio de parada."""
     rng = random.Random(seed)
-    ev = Evaluator(instance, patience, max_evaluations, decoder)   # el reloj empieza aquí
+    ev = Evaluator(instance, patience, max_evaluations, decoder, anchor)   # el reloj empieza aquí
     try:
         algorithm(ev, rng, **params)
     except StopSearch:

@@ -76,14 +76,3 @@ Los datos están en `results/tuning/ils/` y se generan con `python scripts/tune.
 | Configuración | Cambio | Aprov. medio (%) | Desv. típ. | Mín | Máx | Evaluaciones (media) | Conclusión |
 |---|---|---|---|---|---|---|---|
 | `base` | Configuración inicial | 65,89 | 1,17 | 63,93 | 68,30 | 1 200 | Las 20 ejecuciones paran por estancamiento (ninguna llega al tope); la última mejora llega de media en la evaluación 700. El ILS hace de media 3,7 perturbaciones por ejecución (entre 2 y 7) y acepta 1,4. Parte de una solución inicial aleatoria con ~59,5 % de aprovechamiento. |
-
-**Barrido de la fuerza de la perturbación (*k*).** Se cambia solo *k* respecto a `base` (*k* = 5). Comparación pareada con `base` en las 20 semillas (mediana de las diferencias, Wilcoxon y corrección de Holm para las 3 comparaciones):
-
-| Configuración | *k* | Aprov. medio (%) | Desv. típ. | Mín | Máx | Evaluaciones (media) | Perturbaciones (media) | Mejora a `base` en | Δ mediana (p.p.) | p | p (Holm) |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `k2` | 2 | 66,12 | 1,18 | 64,12 | 68,08 | 1 579 | 5,1 | 12 / 20 | +0,30 | 0,20 | 0,61 |
-| `base` | 5 | 65,89 | 1,17 | 63,93 | 68,30 | 1 200 | 3,7 | — | — | — | — |
-| `k10` | 10 | 65,78 | 0,80 | 64,40 | 67,33 | 1 124 | 3,2 | 6 / 20 | −0,13 | 0,35 | 0,70 |
-| `k20` | 20 | 65,72 | 1,04 | 64,32 | 67,84 | 1 224 | 3,5 | 7 / 20 | −0,26 | 0,38 | 0,70 |
-
-**Conclusión:** hay una tendencia suave a favor de perturbaciones más débiles: con *k* = 2 el ILS sigue encontrando mejoras durante más tiempo (más evaluaciones y más perturbaciones antes de estancarse) y obtiene el mejor aprovechamiento medio, mientras que *k* = 10 y *k* = 20 quedan ligeramente por debajo de *k* = 5. Ninguna diferencia es estadísticamente significativa. Se adopta **_k_ = 2** como nuevo punto de partida. No se prueba *k* = 1: con un único cambio, la búsqueda local tiende a volver al mismo óptimo, de modo que la perturbación dejaría de cumplir su función de sacar a la búsqueda del óptimo local.

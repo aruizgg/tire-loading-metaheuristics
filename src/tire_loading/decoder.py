@@ -27,7 +27,16 @@ import numpy as np
 from .geometry import EPS, Placement, half_extents, inside_truck, overlap
 from .instance import Instance
 
-Gene = tuple[str, int]  # (código del tipo, eje del cilindro: 0=X, 1=Y, 2=Z)
+# Una rueda de la lista: (código del tipo, eje del cilindro: 0=X, 1=Y, 2=Z) o, con
+# posición fijada, (código, eje, (x, y, z)). Ver "Posiciones fijadas" en Decoder.
+Gene = tuple
+
+
+def _unpack(gene) -> tuple[str, int, tuple | None]:
+    """(código, eje, posición fijada o None) a partir de una rueda de la lista."""
+    if len(gene) >= 3:
+        return gene[0], gene[1], (tuple(gene[2]) if gene[2] is not None else None)
+    return gene[0], gene[1], None
 METHODS = ("A", "B", "C")
 NO_LIMIT = -np.inf
 TOL = 1e-12  # tolerancia interna, mucho más estricta que EPS: el decodificador no admite holguras
@@ -284,7 +293,7 @@ class Decoder:
     """
 
     def __init__(self, instance: Instance, method: str = "B", grid_step: float = 0.10,
-                 cache_size: int = 8, skip_failed: bool = True):
+                 cache_size: int = 8, skip_failed: bool = True, try_orientations: bool = True):
         if method not in METHODS:
             raise ValueError(f"método desconocido: {method}")
         self.instance = instance
@@ -292,6 +301,8 @@ class Decoder:
         self.grid_step = grid_step
         self.cache_size = cache_size
         self.skip_failed = skip_failed
+        # con posiciones fijadas: al rellenar, si una rueda no cabe en su orientación, probar las otras dos
+        self.try_orientations = try_orientations
         self._cache: list[tuple[tuple, Load, list[int]]] = []   # (lista, carga, ruedas colocadas tras cada prefijo)
         self.genes_total = 0     # ruedas de las listas recibidas
         self.genes_reused = 0    # ruedas que no hubo que volver a decodificar gracias a la caché
@@ -318,7 +329,97 @@ class Decoder:
         return load, old_prefix[:best_len + 1], best_len
 
     def decode(self, sequence: Sequence[Gene]) -> list[Placement]:
-        seq = tuple(sequence)
+        return self.decode_detailed(sequence)[0]
+
+    def decode_detailed(self, sequence: Sequence[Gene]) -> tuple[list[Placement], list]:
+        """Devuelve la carga y, para cada rueda de la lista, (eje usado, centro) o None si no cabe."""
+        seq = tuple((c, a, p) if p is not None else (c, a) for c, a, p in map(_unpack, sequence))
+        if any(len(g) == 3 for g in seq):
+            return self._decode_anchored(seq)
+        placements = self._decode_free(seq)
+        return placements, _centers_by_gene(seq, placements)
+
+    def _decode_anchored(self, seq: tuple) -> tuple[list[Placement], list]:
+        """Posiciones fijadas: las ruedas que las tienen se quedan en ellas.
+
+        1. Las ruedas con posición fijada se colocan en ella, de abajo arriba; solo pueden
+           bajar (por gravedad) si ya no tienen nada debajo. Si su sitio está ocupado o se
+           sale del camión, pasan a la fase 2.
+        2. Las ruedas sin posición fijada se colocan en el orden de la lista con la regla
+           normal del decodificador, en los huecos que quedan libres.
+        Así, cambiar una rueda solo afecta a esa rueda y, como mucho, a las que tenía encima.
+        """
+        self.genes_total += len(seq)
+        load = Load(self.instance)
+        remaining = {t.code: t.units for t in self.instance.types}
+        centers: list = [None] * len(seq)
+        pending = []
+        hinted = sorted((i for i, g in enumerate(seq) if len(g) == 3), key=lambda i: (seq[i][2][2], i))
+        hinted_set = set(hinted)
+        for i in hinted:
+            code, axis, pos = seq[i]
+            if remaining.get(code, 0) <= 0:
+                continue
+            tire = self.instance.type_by_code(code)
+            ext = np.array(half_extents(tire, axis))
+            P = np.array([pos], dtype=float)
+            ok = _inside(P, ext, load.dims)[0] and not load.collides(P, axis, tire.radius, tire.width)[0]
+            if ok:
+                load.push(P, 2, ext, axis, tire.radius, tire.width)      # gravedad
+                p = Placement(tire, axis, tuple(float(v) for v in P[0]))
+                if _valid(load, p):
+                    load.add(p)
+                    remaining[code] -= 1
+                    centers[i] = (axis, p.center)
+                    continue
+            pending.append(i)
+        self.genes_reused += len(hinted) - len(pending)
+        # Relleno: se recorren en el orden de la lista las ruedas sin posición fijada y se
+        # intenta meter cada una. Si en una pasada entra alguna, se repite con las que siguen
+        # fuera, hasta que en una pasada completa no entre ninguna más.
+        todo = sorted(pending + [i for i in range(len(seq)) if i not in hinted_set])
+        while todo:
+            failed: set = set()
+            still_out = []
+            for i in todo:
+                code, axis = seq[i][0], seq[i][1]
+                if remaining.get(code, 0) <= 0:
+                    continue
+                axes = [axis] + ([a for a in range(3) if a != axis] if self.try_orientations else [])
+                placed = False
+                for a in axes:
+                    if (code, a) in failed:
+                        continue
+                    c = self._place_rule(load, code, a)
+                    if c is None:
+                        if self.skip_failed:
+                            failed.add((code, a))
+                        continue
+                    tire = self.instance.type_by_code(code)
+                    p = Placement(tire, a, tuple(float(v) for v in c))
+                    load.add(p)
+                    remaining[code] -= 1
+                    centers[i] = (a, p.center)
+                    failed.clear()
+                    placed = True
+                    break
+                if not placed:
+                    still_out.append(i)
+            if len(still_out) == len(todo):
+                break
+            todo = still_out
+        return list(load.placements), centers
+
+    def _place_rule(self, load: Load, code: str, axis: int):
+        tire = self.instance.type_by_code(code)
+        ext = np.array(half_extents(tire, axis))
+        r, w = tire.radius, tire.width
+        if self.method == "A":
+            return _place_A(load, tire, ext, axis, r, w, self.grid_step)
+        return _place_EP(load, tire, ext, axis, r, w, compact=(self.method == "C"))
+
+    def _decode_free(self, seq: tuple) -> list[Placement]:
+        """Decodificación normal (sin posiciones fijadas), con caché de prefijos."""
         load, prefix, start = self._restore(seq) if self.cache_size else (Load(self.instance), [0], 0)
         self.genes_total += len(seq)
         self.genes_reused += start
@@ -384,20 +485,35 @@ def support_gap(placements: list[Placement], instance: Instance) -> float:
     return worst
 
 
-def placed_flags(sequence: Sequence[Gene], placements: Sequence[Placement]) -> list[bool]:
-    """Para cada posición de la lista, True si esa rueda se cargó y False si se descartó.
+def _centers_by_gene(sequence: Sequence[Gene], placements: Sequence[Placement]) -> list:
+    """Centro de cada rueda de la lista (None si no cabe), en decodificación normal.
 
-    Las ruedas se colocan en el mismo orden en que aparecen en la lista, así que basta
-    con recorrer ambas a la vez. (Si una rueda se descarta, otra idéntica que venga
-    justo después sin que se haya colocado nada en medio también se descarta, porque
-    la carga es la misma; por eso el emparejamiento es exacto.)
+    En la decodificación normal las ruedas se colocan en el mismo orden en que aparecen
+    en la lista, así que basta con recorrer ambas a la vez. (Si una rueda se descarta,
+    otra idéntica que venga justo después sin que se haya colocado nada en medio también
+    se descarta, porque la carga es la misma; por eso el emparejamiento es exacto.)
     """
-    flags = []
-    j = 0
-    for code, axis in sequence:
+    centers, j = [], 0
+    for gene in sequence:
+        code, axis, _ = _unpack(gene)
         if j < len(placements) and placements[j].tire.code == code and placements[j].axis == axis:
-            flags.append(True)
+            centers.append((axis, placements[j].center))
             j += 1
         else:
-            flags.append(False)
-    return flags
+            centers.append(None)
+    return centers
+
+
+def anchor_sequence(sequence: Sequence[Gene], centers: Sequence) -> list[Gene]:
+    """Fija en la lista la posición de cada rueda cargada: (código, eje usado, centro o None)."""
+    out = []
+    for (code, axis, _), placed in zip(map(_unpack, sequence), centers):
+        out.append((code, placed[0], placed[1]) if placed is not None else (code, axis, None))
+    return out
+
+
+def placed_flags(sequence: Sequence[Gene], placements: Sequence[Placement]) -> list[bool]:
+    """Para cada posición de la lista, True si esa rueda se cargó y False si se descartó."""
+    if sequence and all(len(g) >= 3 for g in sequence):      # lista con posiciones fijadas
+        return [g[2] is not None for g in sequence]
+    return [c is not None for c in _centers_by_gene(sequence, placements)]

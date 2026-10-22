@@ -100,3 +100,52 @@ Friedman: χ² = 42,47, p = 6·10⁻¹⁰. Comparaciones por pares (Wilcoxon, Ho
 Se propone usar **B (puntos extremos + gravedad)** como decodificador común de las tres metaheurísticas: iguala a C en calidad, es el doble de rápido y es más sencillo de explicar. C queda disponible (`method="C"`) por si, con listas ya optimizadas, la compactación resultara ventajosa; se puede volver a comparar cuando las metaheurísticas estén implementadas.
 
 **Limitaciones del estudio:** las orientaciones de las listas son aleatorias, solo se ha probado un paso de rejilla (10 cm) y las listas no están optimizadas, así que las conclusiones se refieren al comportamiento del decodificador ante listas de calidad baja (aleatorias) y media (ordenadas por volumen).
+
+## 7. Posiciones fijadas (localidad)
+
+### El problema
+
+El decodificador coloca las ruedas en el orden de la lista, así que un cambio en una posición puede recolocar todas las ruedas que vienen detrás. Se midió sobre 4 cargas (listas aleatorias de las semillas 100–103), aplicando movimientos sueltos y comparando con la carga de partida:
+
+| Movimiento | Ruedas que cambian de sitio (media) | Mediana |
+|---|---|---|
+| Intercambiar dos ruedas de la lista | 38,4 % | 37,5 % |
+| Reorientar una rueda cargada | 27,7 % | 22,1 % |
+
+Es decir, un cambio "pequeño" en la lista reorganiza de media entre un cuarto y un tercio del camión. La representación tiene **poca localidad**: los vecinos de una solución no se parecen a ella, lo que dificulta el trabajo de una búsqueda local.
+
+### La solución
+
+Cada rueda de la lista puede llevar, además de su tipo y orientación, una **posición fijada** `(código, eje, (x, y, z))`. El decodificador trabaja en dos fases:
+
+1. **Ruedas con posición fijada:** se colocan en su posición, de abajo arriba. Solo pueden bajar por gravedad si ha desaparecido lo que tenían debajo. Si su sitio ya no es válido, pasan a la fase 2.
+2. **Ruedas sin posición fijada** (las que no cupieron, las que se han reorientado…): se colocan en el orden de la lista con la regla normal, en los huecos libres.
+
+Con `Evaluator(..., anchor=True)`, cada solución evaluada se devuelve con la posición de cada rueda cargada ya fijada, así que al modificarla el resto del camión se mantiene. Una lista **sin** posiciones fijadas se decodifica exactamente igual que antes.
+
+Para que la evaluación sea reproducible, las posiciones forman parte de la solución: la representación pasa a ser **lista + posiciones fijadas** (híbrida).
+
+### Resultado
+
+Con las mismas cargas y los mismos movimientos:
+
+| Movimiento | Sin posiciones fijadas | Con posiciones fijadas |
+|---|---|---|
+| Intercambiar dos ruedas de la lista | 38,4 % de ruedas cambian de sitio | **0,0 %** |
+| Reorientar una rueda cargada | 27,7 % | **1,3 %** |
+| Tiempo por decodificación | 0,22 s | **0,07 s** |
+
+Con posiciones fijadas, un cambio solo afecta a la rueda modificada y, como mucho, a las que tenía encima. Además, decodificar es unas 3 veces más rápido, porque las ruedas fijadas no necesitan buscar sitio.
+
+**Consecuencia para las metaheurísticas:** con posiciones fijadas, el orden de la lista solo importa para las ruedas sin posición. Intercambiar dos ruedas ya colocadas no cambia nada, y reorientar una suele hacer que pierda su sitio. Los movimientos de las metaheurísticas deben rediseñarse para trabajar sobre las posiciones: por ejemplo, liberar algunas ruedas (quitarles la posición fijada) para dejar hueco y que entren otras.
+
+### Movimientos de "sacar y rellenar"
+
+Con posiciones fijadas, la forma natural de modificar una carga es **sacar ruedas y rellenar el hueco** (`src/tire_loading/moves.py`, común a las tres metaheurísticas):
+
+- `remove_one`: saca una rueda cargada elegida al azar.
+- `remove_zone`: saca una rueda al azar y sus vecinas más cercanas (una zona del camión).
+
+Las ruedas sacadas pierden su posición y pasan al final de la lista, **detrás de las que ya estaban fuera**. Al evaluar la nueva lista, el decodificador deja el resto del camión como estaba y **rellena** el hueco: recorre en orden las ruedas que están fuera e intenta meter cada una, primero en su orientación y, si no cabe, en las otras dos; si en una pasada entra alguna, repite con las que siguen fuera, hasta que no entra ninguna más. Así las ruedas que estaban fuera tienen prioridad para ocupar el hueco, y las sacadas solo vuelven a entrar si sigue quedando sitio.
+
+Prueba inicial (búsqueda local que solo acepta mejoras, 150 movimientos `remove_one` desde 3 cargas aleatorias): cada movimiento cambia de sitio en torno al 1 % de las ruedas, 1 de cada 30 movimientos mejora y el aprovechamiento sube entre 0,7 y 1,4 puntos.

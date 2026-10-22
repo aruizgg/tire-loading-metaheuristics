@@ -19,6 +19,7 @@ src/tire_loading/
     io_json.py                  Export/import of solutions in the required JSON format
     decoder.py                  Decoders: tire sequence -> feasible load (variants A, B, C)
     framework.py                Common framework: evaluation budget, best solution, run records
+    moves.py                    Remove-and-refill moves on loads with fixed positions
     ils.py                      Iterated Local Search
     random_search.py            Random search baseline (minimal example of the framework)
 scripts/make_test_json.py       Test file to check origin and orientations in the viewer

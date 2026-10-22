@@ -75,3 +75,50 @@ def test_cached_decoder_gives_identical_results():
         s[i], s[j] = s[j], s[i]
         assert key(fast.decode(s)) == key(plain.decode(s))
     assert fast.genes_reused > 0
+
+
+def test_fixed_positions_reproduce_the_load():
+    """Con todas las posiciones fijadas, se obtiene exactamente la misma carga."""
+    from tire_loading.decoder import Decoder, anchor_sequence
+    inst = load_instance()
+    dec = Decoder(inst, "B")
+    seq = random_sequence(inst, random.Random(5))
+    placements, centers = dec.decode_detailed(seq)
+    again, _ = dec.decode_detailed(anchor_sequence(seq, centers))
+    key = lambda ps: sorted((p.tire.code, p.axis, tuple(round(v, 9) for v in p.center)) for p in ps)
+    assert key(again) == key(placements)
+
+
+def test_fixed_positions_give_locality():
+    """Al reorientar una rueda, el resto de ruedas fijadas no se mueve de sitio."""
+    from tire_loading.decoder import Decoder, anchor_sequence
+    inst = load_instance()
+    dec = Decoder(inst, "B")
+    seq = random_sequence(inst, random.Random(6))
+    placements, centers = dec.decode_detailed(seq)
+    anchored = anchor_sequence(seq, centers)
+    i = next(k for k, c in enumerate(centers) if c is not None and c[1][2] > 1.5)  # una rueda alta
+    code, axis, _ = anchored[i]
+    anchored[i] = (code, (axis + 1) % 3)
+    new, _ = dec.decode_detailed(anchored)
+    assert is_feasible(new, inst.truck) and support_gap(new, inst) < 1e-6
+    key = lambda ps: {(p.tire.code, p.axis, tuple(round(v, 9) for v in p.center)) for p in ps}
+    kept = key(placements) & key(new)
+    assert len(kept) >= len(placements) - 3
+
+
+def test_remove_and_refill_moves():
+    """Sacar y rellenar: cargas factibles, apoyadas, y solo cambia la zona afectada."""
+    from tire_loading.framework import Evaluator
+    from tire_loading.moves import loaded_indices, remove_one, remove_zone
+    inst = load_instance()
+    rng = random.Random(7)
+    ev = Evaluator(inst, patience=100, anchor=True)
+    cur = ev.evaluate(random_sequence(inst, rng))
+    assert len(loaded_indices(cur.sequence)) == len(cur.placements)
+    key = lambda ps: {(p.tire.code, p.axis, tuple(round(v, 9) for v in p.center)) for p in ps}
+    for move in (lambda s: remove_one(s, rng), lambda s: remove_zone(s, rng, 6)):
+        nb = ev.evaluate(move(cur.sequence))
+        assert is_feasible(nb.placements, inst.truck) and support_gap(nb.placements, inst) < 1e-6
+        assert sorted(g[0] for g in nb.sequence) == sorted(g[0] for g in cur.sequence)
+        assert len(key(nb.placements) & key(cur.placements)) >= len(cur.placements) - 12
