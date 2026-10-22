@@ -382,3 +382,22 @@ def support_gap(placements: list[Placement], instance: Instance) -> float:
         worst = max(worst, float(load.push(P, 2, np.array(half_extents(p.tire, p.axis)),
                                            p.axis, p.tire.radius, p.tire.width)[0]))
     return worst
+
+
+def placed_flags(sequence: Sequence[Gene], placements: Sequence[Placement]) -> list[bool]:
+    """Para cada posición de la lista, True si esa rueda se cargó y False si se descartó.
+
+    Las ruedas se colocan en el mismo orden en que aparecen en la lista, así que basta
+    con recorrer ambas a la vez. (Si una rueda se descarta, otra idéntica que venga
+    justo después sin que se haya colocado nada en medio también se descarta, porque
+    la carga es la misma; por eso el emparejamiento es exacto.)
+    """
+    flags = []
+    j = 0
+    for code, axis in sequence:
+        if j < len(placements) and placements[j].tire.code == code and placements[j].axis == axis:
+            flags.append(True)
+            j += 1
+        else:
+            flags.append(False)
+    return flags
