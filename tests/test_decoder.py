@@ -58,3 +58,20 @@ def test_inventory_is_respected():
     inst = load_instance()
     placements = decode(inst, [("R1", 2)] * 20, "B")
     assert len(placements) == 15
+
+
+def test_cached_decoder_gives_identical_results():
+    """La caché de prefijos y la memoria de fallos no cambian el resultado."""
+    from tire_loading.decoder import Decoder
+    inst = load_instance()
+    rng = random.Random(4)
+    base = random_sequence(inst, rng)[:90]
+    plain = Decoder(inst, "B", cache_size=0, skip_failed=False)
+    fast = Decoder(inst, "B", cache_size=4)
+    key = lambda ps: [(p.tire.code, p.axis, p.center) for p in ps]
+    for _ in range(6):
+        s = list(base)
+        i, j = sorted(rng.sample(range(len(s)), 2))
+        s[i], s[j] = s[j], s[i]
+        assert key(fast.decode(s)) == key(plain.decode(s))
+    assert fast.genes_reused > 0

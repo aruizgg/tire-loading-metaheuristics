@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
 
-from .decoder import Gene, decode
+from .decoder import Decoder, Gene
 from .geometry import Placement, empty_volume, is_feasible, utilization
 from .instance import Instance
 from .io_json import to_dict
@@ -52,6 +52,7 @@ class Evaluator:
         self.instance = instance
         self.max_evaluations = max_evaluations
         self.decoder = decoder
+        self._decoder = Decoder(instance, decoder)   # con caché de prefijos: mismos resultados, más rápido
         self.evaluations = 0
         self.best: Evaluation | None = None
         self.history: list[tuple[int, float]] = []   # (evaluación, mejor aprovechamiento hasta ese momento)
@@ -68,7 +69,7 @@ class Evaluator:
         if self.exhausted:
             raise BudgetExhausted
         seq = list(sequence)
-        placements = decode(self.instance, seq, self.decoder)
+        placements = self._decoder.decode(seq)
         self.evaluations += 1
         res = Evaluation(seq, placements,
                          utilization(placements, self.instance.truck),

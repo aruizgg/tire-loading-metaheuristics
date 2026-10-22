@@ -69,3 +69,24 @@ Con la misma semilla, el mismo presupuesto y los mismos parámetros, una ejecuci
 ## 7. Línea base: búsqueda aleatoria
 
 Como referencia mínima se incluye una **búsqueda aleatoria** (`src/tire_loading/random_search.py`), que en cada evaluación prueba una lista de ruedas completamente al azar. No es una de las tres metaheurísticas: sirve para comprobar que estas aportan algo. Una metaheurística que no supere a la búsqueda aleatoria con el mismo presupuesto no estaría aprovechando la información de las soluciones que evalúa.
+
+## 8. Aceleración de las evaluaciones
+
+Casi todo el tiempo de una ejecución se va en decodificar listas. Para que las 90 ejecuciones (y el ajuste de parámetros) sean viables, el decodificador incorpora tres mejoras. **Ninguna cambia el resultado**: con la misma lista se obtiene exactamente la misma carga, y cada llamada sigue contando como una evaluación.
+
+1. **Solo se calcula la geometría exacta de las parejas cercanas.** Antes de aplicar la condición de no solapamiento a un candidato y una rueda colocada, se comprueba si sus cajas envolventes se cruzan; si no se cruzan, no pueden chocar y la pareja se descarta. Con el camión lleno, cada candidato solo tiene unas pocas ruedas cerca de las más de cien colocadas.
+
+2. **Reutilización del principio de la lista (caché de prefijos).** La carga tras las *k* primeras ruedas solo depende de esas *k* ruedas. Si una lista nueva empieza igual que otra ya decodificada, que es lo habitual en una búsqueda local porque los movimientos cambian la lista a partir de una posición, se recupera esa parte de la carga y solo se decodifica el resto. Se guardan las 8 últimas listas decodificadas.
+
+3. **No se repiten intentos inútiles.** Si una rueda de un tipo y orientación no cabe y después no se coloca ninguna otra, tampoco cabrá en el siguiente intento, porque la carga es la misma. Esto evita repetir trabajo al final de la lista, cuando el camión ya está lleno.
+
+**Comprobación:** se han decodificado 33 listas (aleatorias y ordenadas por volumen, con los decodificadores A, B y C) con la versión original y con la optimizada, y las cargas son idénticas rueda a rueda. Un test (`tests/test_decoder.py`) comprueba además que la caché da el mismo resultado que decodificar desde cero.
+
+**Mejora medida** con 20 vecinos típicos de una búsqueda local (intercambios de dos ruedas y cambios de orientación), decodificador B:
+
+| Listas | Original (s/evaluación) | Optimizado (s/evaluación) | Aceleración |
+|---|---|---|---|
+| Aleatorias | 0,82 | 0,18 | 4,5× |
+| Ordenadas por volumen | 0,37 | 0,12 | 3,2× |
+
+Los tiempos absolutos dependen del ordenador; lo relevante es la proporción.

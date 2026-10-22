@@ -47,7 +47,7 @@ def required_separation(d: int, a: int, ri: float, wi: float,
 
     Devuelve un array con la separación necesaria en el eje `d`, o -inf si con las
     otras dos coordenadas las ruedas ya no pueden solaparse. Las ruedas se solapan
-    si y solo si |Δd| < separación (es la condición R4 de docs/01_modelo.md).
+    si y solo si |Δd| < separación (es la condición R4 de docs/modelo.md).
     """
     A = np.abs(D)
     out = np.full(A.shape[:-1], NO_LIMIT)
@@ -118,13 +118,31 @@ class Load:
         self.r = np.append(self.r, p.tire.radius)
         self.w = np.append(self.w, p.tire.width)
 
+    def _near_pairs(self, P: np.ndarray, axis: int, r: float, w: float, dims: tuple[int, ...]):
+        """Pares (candidato, rueda colocada) cuyas cajas envolventes se cruzan en los ejes `dims`.
+
+        Solo esos pares pueden chocar, así que la geometría exacta (más cara) se calcula
+        únicamente para ellos. Devuelve los índices y los desplazamientos de cada par.
+        """
+        ext = np.full(3, r)
+        ext[axis] = w / 2
+        D = P[:, None, :] - self.centers[None, :, :]
+        near = np.ones(D.shape[:2], dtype=bool)
+        for k in dims:
+            near &= np.abs(D[..., k]) <= ext[k] + self.ext[None, :, k] + 1e-9
+        ci, qi = np.nonzero(near)
+        return ci, qi, D[ci, qi]
+
     def collides(self, P: np.ndarray, axis: int, r: float, w: float) -> np.ndarray:
         """Para cada centro candidato de P (m, 3), True si choca con alguna rueda colocada."""
-        if len(self) == 0:
-            return np.zeros(len(P), dtype=bool)
-        D = P[:, None, :] - self.centers[None, :, :]
-        g = required_separation(2, axis, r, w, D, self.axes, self.r, self.w)
-        return np.any(np.abs(D[..., 2]) < g - TOL, axis=1)
+        hit = np.zeros(len(P), dtype=bool)
+        if len(self) == 0 or len(P) == 0:
+            return hit
+        ci, qi, D = self._near_pairs(P, axis, r, w, (0, 1, 2))
+        if len(ci):
+            g = required_separation(2, axis, r, w, D, self.axes[qi], self.r[qi], self.w[qi])
+            hit[ci[np.abs(D[:, 2]) < g - TOL]] = True
+        return hit
 
     def push(self, P: np.ndarray, d: int, ext: np.ndarray, axis: int, r: float, w: float) -> np.ndarray:
         """Desplaza cada candidato en sentido -d hasta tocar una pared o una rueda.
@@ -133,12 +151,15 @@ class Load:
         Devuelve el desplazamiento aplicado a cada candidato (P se modifica).
         """
         t = P[:, d] - ext[d]                                  # distancia hasta la pared
-        if len(self):
-            D = P[:, None, :] - self.centers[None, :, :]
-            g = required_separation(d, axis, r, w, D, self.axes, self.r, self.w)
-            ahead = (g > NO_LIMIT) & (D[..., d] > 0)          # ruedas que hay "delante" en sentido -d
-            gap = np.where(ahead, np.maximum(D[..., d] - g, 0.0), np.inf)
-            t = np.minimum(t, gap.min(axis=1))
+        if len(self) and len(P):
+            ci, qi, D = self._near_pairs(P, axis, r, w, tuple(k for k in range(3) if k != d))
+            ahead = D[:, d] > 0                               # ruedas que hay "delante" en sentido -d
+            ci, qi, D = ci[ahead], qi[ahead], D[ahead]
+            if len(ci):
+                g = required_separation(d, axis, r, w, D, self.axes[qi], self.r[qi], self.w[qi])
+                blocking = g > NO_LIMIT
+                gap = np.maximum(D[blocking, d] - g[blocking], 0.0)
+                np.minimum.at(t, ci[blocking], gap)
         t = np.maximum(t, 0.0)
         P[:, d] -= t
         return t
@@ -182,9 +203,15 @@ def extreme_points(load: Load, ext: np.ndarray) -> np.ndarray:
     on_floor = C.copy(); on_floor[:, 2] = 0.0
     on_wall = C.copy(); on_wall[:, 1] = 0.0
     P = np.vstack([C, on_floor, on_wall]) + ext
-    _, idx = np.unique(np.round(P, 9), axis=0, return_index=True)  # quita duplicados sin redondear
-    P = P[np.sort(idx)]
-    return P[_inside(P, ext, load.dims)]
+    P = P[_inside(P, ext, load.dims)]
+    if len(P) > 1:                                    # quita duplicados (sin redondear las coordenadas)
+        Q = np.round(P, 9)
+        order = np.lexsort(Q.T[::-1])
+        Qs = Q[order]
+        keep = np.ones(len(P), dtype=bool)
+        keep[1:] = np.any(Qs[1:] != Qs[:-1], axis=1)
+        P = P[np.sort(order[keep])]
+    return P
 
 
 def _place_A(load: Load, tire, ext, axis, r, w, step):
@@ -198,7 +225,8 @@ def _place_A(load: Load, tire, ext, axis, r, w, step):
         near = np.abs(load.centers[:, 0] - x) < ext[0] + load.ext[:, 0]
         if np.any(near):
             sub = Load.__new__(Load)
-            sub.centers, sub.axes, sub.r, sub.w = load.centers[near], load.axes[near], load.r[near], load.w[near]
+            sub.centers, sub.ext, sub.axes = load.centers[near], load.ext[near], load.axes[near]
+            sub.r, sub.w = load.r[near], load.w[near]
             sub.placements = [None] * int(near.sum())
             free = ~sub.collides(P, axis, r, w)
         else:
@@ -241,31 +269,95 @@ def _place_EP(load: Load, tire, ext, axis, r, w, compact: bool, max_rounds: int 
 # Interfaz pública
 # ---------------------------------------------------------------------------
 
-def decode(instance: Instance, sequence: Sequence[Gene], method: str = "C",
+class Decoder:
+    """Decodificador con caché de prefijos. Da exactamente el mismo resultado que `decode`.
+
+    El decodificador procesa la lista en orden y la carga tras las k primeras ruedas
+    solo depende de esas k ruedas. Por eso, si una lista nueva comparte el principio
+    con otra ya decodificada (lo habitual en una búsqueda local, que cambia la lista a
+    partir de una posición), se reutiliza esa parte de la carga y solo se decodifica
+    el resto. Se guardan las `cache_size` últimas listas decodificadas.
+
+    Además, si una rueda (tipo, eje) no cabe y después no se coloca ninguna otra rueda,
+    tampoco cabrá más adelante (la carga es la misma), así que no se vuelve a intentar.
+    Esto evita repetir trabajo al final de la lista, cuando el camión ya está lleno.
+    """
+
+    def __init__(self, instance: Instance, method: str = "B", grid_step: float = 0.10,
+                 cache_size: int = 8, skip_failed: bool = True):
+        if method not in METHODS:
+            raise ValueError(f"método desconocido: {method}")
+        self.instance = instance
+        self.method = method
+        self.grid_step = grid_step
+        self.cache_size = cache_size
+        self.skip_failed = skip_failed
+        self._cache: list[tuple[tuple, Load, list[int]]] = []   # (lista, carga, ruedas colocadas tras cada prefijo)
+        self.genes_total = 0     # ruedas de las listas recibidas
+        self.genes_reused = 0    # ruedas que no hubo que volver a decodificar gracias a la caché
+
+    def _restore(self, seq: tuple) -> tuple[Load, list[int], int]:
+        """Carga tras el prefijo común más largo con alguna lista de la caché."""
+        best_len, best = 0, None
+        for entry in self._cache:
+            old = entry[0]
+            n = min(len(old), len(seq))
+            k = 0
+            while k < n and old[k] == seq[k]:
+                k += 1
+            if k > best_len:
+                best_len, best = k, entry
+        load = Load(self.instance)
+        if best is None:
+            return load, [0], 0
+        _, old_load, old_prefix = best
+        n = old_prefix[best_len]
+        load.placements = old_load.placements[:n]
+        load.centers, load.ext = old_load.centers[:n], old_load.ext[:n]
+        load.axes, load.r, load.w = old_load.axes[:n], old_load.r[:n], old_load.w[:n]
+        return load, old_prefix[:best_len + 1], best_len
+
+    def decode(self, sequence: Sequence[Gene]) -> list[Placement]:
+        seq = tuple(sequence)
+        load, prefix, start = self._restore(seq) if self.cache_size else (Load(self.instance), [0], 0)
+        self.genes_total += len(seq)
+        self.genes_reused += start
+        remaining = {t.code: t.units for t in self.instance.types}
+        for p in load.placements:
+            remaining[p.tire.code] -= 1
+        failed: set[Gene] = set()
+        for code, axis in seq[start:]:
+            if remaining.get(code, 0) > 0 and (code, axis) not in failed:
+                tire = self.instance.type_by_code(code)
+                ext = np.array(half_extents(tire, axis))
+                r, w = tire.radius, tire.width
+                if self.method == "A":
+                    c = _place_A(load, tire, ext, axis, r, w, self.grid_step)
+                else:
+                    c = _place_EP(load, tire, ext, axis, r, w, compact=(self.method == "C"))
+                if c is None:
+                    if self.skip_failed:
+                        failed.add((code, axis))
+                else:
+                    load.add(Placement(tire, axis, tuple(float(v) for v in c)))
+                    remaining[code] -= 1
+                    failed.clear()
+            prefix.append(len(load))
+        if self.cache_size:
+            self._cache.insert(0, (seq, load, prefix))
+            del self._cache[self.cache_size:]
+        return list(load.placements)
+
+
+def decode(instance: Instance, sequence: Sequence[Gene], method: str = "B",
            grid_step: float = 0.10) -> list[Placement]:
     """Convierte una secuencia de (tipo, eje) en una carga factible.
 
     Las ruedas se procesan en orden; las que no caben se descartan. Si un tipo
     aparece más veces que unidades disponibles, las repeticiones sobrantes se ignoran.
+    Para decodificar muchas listas parecidas, usar `Decoder`, que es más rápido.
     """
-    if method not in METHODS:
-        raise ValueError(f"método desconocido: {method}")
-    load = Load(instance)
-    remaining = {t.code: t.units for t in instance.types}
-    for code, axis in sequence:
-        if remaining.get(code, 0) <= 0:
-            continue
-        tire = instance.type_by_code(code)
-        ext = np.array(half_extents(tire, axis))
-        r, w = tire.radius, tire.width
-        if method == "A":
-            c = _place_A(load, tire, ext, axis, r, w, grid_step)
-        else:
-            c = _place_EP(load, tire, ext, axis, r, w, compact=(method == "C"))
-        if c is not None:
-            load.add(Placement(tire, axis, tuple(float(v) for v in c)))
-            remaining[code] -= 1
-    return load.placements
+    return Decoder(instance, method, grid_step, cache_size=0).decode(sequence)
 
 
 def random_sequence(instance: Instance, rng: random.Random) -> list[Gene]:
