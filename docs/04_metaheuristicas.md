@@ -24,43 +24,33 @@ repetir hasta que se cumpla el criterio de parada:
     si s' es mejor o igual que s:  s = s'
 ```
 
-### Componentes
+### Versión 1: movimientos sobre la lista (decodificador B)
 
-**Solución inicial.** Las 180 unidades en orden aleatorio y con orientaciones aleatorias, según la semilla. Así el resultado depende solo de la búsqueda y no de una heurística de construcción.
+La primera versión trabajaba sobre la lista de ruedas, que el decodificador B convertía en una carga desde cero en cada evaluación.
 
-**Búsqueda local: primera mejora con vecinos aleatorios.** Recorrer todos los vecinos es inviable: solo los intercambios de dos ruedas son unos 16 000, y cada evaluación cuesta del orden de 0,1 s. Por eso se prueban **vecinos elegidos al azar** y se acepta **el primero que mejora estrictamente**. La búsqueda local termina cuando se han probado *K* vecinos seguidos sin mejora (óptimo local aproximado).
+- **Solución inicial:** las 180 unidades en orden y orientación aleatorios.
+- **Búsqueda local:** primera mejora con vecinos aleatorios, hasta *K* = 100 vecinos seguidos sin mejora. Movimientos: adelantar una rueda descartada (peso 0,2), reorientar una rueda (0,4) e intercambiar dos ruedas de la lista (0,4).
+- **Perturbación:** *k* = 5 intercambios o reorientaciones aleatorios a la vez.
+- **Aceptación:** mejor o igual.
 
-**Movimientos (vecindarios).** Cada vecino se genera con uno de estos movimientos, elegido al azar según unos pesos:
+**Resultado** (20 semillas de ajuste): **65,89 %** de aprovechamiento medio (desv. típ. 1,17), partiendo de cargas iniciales de ~59,5 %; la búsqueda mejora 6,4 puntos. Datos en `results/tuning/ils/anterior_listas_B_base.csv`.
 
-| Movimiento | Qué hace | Qué decisión modifica |
-|---|---|---|
-| Adelantar una descartada | Coge una rueda que no cupo y la mueve a una posición anterior de la lista | **Selección**: da a una rueda descartada la oportunidad de entrar antes de que se ocupe el hueco |
-| Reorientar | Cambia la orientación de una rueda | **Orientación** |
-| Intercambiar | Intercambia dos ruedas distintas de la lista | **Orden de colocación** y, con él, las posiciones |
+**Problema detectado: poca localidad.** Como el decodificador coloca las ruedas en orden, un cambio en la lista recoloca todas las que vienen detrás: un intercambio de dos ruedas reorganiza de media el 38 % del camión, y la perturbación hace cambios de tamaño parecido (`02_decodificador.md`, apartado 7). La búsqueda local y la perturbación apenas se distinguen.
 
-Para saber qué ruedas se descartaron se recorre la lista junto con la carga resultante (`placed_flags` en `decoder.py`).
+### Versión 2: sacar y rellenar (decodificador T2)
 
-**Perturbación.** Se aplican *k* intercambios o cambios de orientación aleatorios a la vez, sin evaluar entre medias. *k* es la fuerza de la perturbación.
+Para dar localidad a los movimientos, la solución pasa a ser la carga con las posiciones fijadas, y la metaheurística decide **qué ruedas sacar**; el decodificador rellena el hueco con las que están fuera (`02_decodificador.md`, apartados 7 a 10).
 
-**Criterio de aceptación: mejor o igual.** El nuevo óptimo local sustituye al actual si su espacio vacío es menor o igual. No se aceptan empeoramientos: en el ILS la exploración la aporta la perturbación. Esto lo diferencia del recocido simulado, que explora aceptando empeoramientos con cierta probabilidad.
+- **Solución inicial:** lista aleatoria, construida con T2 (tangencias y segunda pasada de relleno).
+- **Búsqueda local:** sacar una rueda cargada al azar y rellenar (`remove_one`); se acepta el primer vecino que mejora estrictamente; termina tras *K* = 100 vecinos seguidos sin mejora.
+- **Perturbación:** vaciar una zona de *k* = 5 ruedas vecinas y rellenar (`remove_zone`), aceptándola aunque empeore.
+- **Aceptación:** mejor o igual.
+- **Soluciones no factibles:** no se generan.
+- **Parada:** la común (500 evaluaciones seguidas sin mejora, tope de 5 000).
 
-**Exploración y explotación.**
-- Explotación: la búsqueda local de primera mejora.
-- Exploración: la perturbación, la solución inicial aleatoria y la elección aleatoria de vecinos.
+**Resultado** (las mismas 20 semillas): **62,84 %** (desv. típ. 1,98, mín 59,94, máx 66,62), significativamente **peor** que la versión 1 (mediana de las diferencias −2,9 puntos, mejor solo en 2 de 20 semillas, Wilcoxon p = 2·10⁻⁵). La carga inicial es mejor (61,66 % frente a ~59,5 %), pero la búsqueda solo la mejora **1,2 puntos**: cada movimiento cambia muy poco (~1 % del camión al sacar una rueda) y la estructura general de la carga (dónde y cómo van las ruedas grandes), que fija la lista aleatoria inicial, apenas se puede modificar. Cada ejecución hace de media 883 evaluaciones, 5,7 perturbaciones (2,6 aceptadas) y tarda unos 2,5 minutos. Datos en `results/tuning/ils/base.csv`.
 
-**Soluciones no factibles.** No se generan: el decodificador solo produce cargas factibles.
-
-**Criterio de parada.** El común: 500 evaluaciones seguidas sin mejorar la mejor solución, con tope de 5 000 (ver `03_marco_experimental.md`).
-
-**Parámetros (configuración inicial).**
-
-| Parámetro | Significado | Valor inicial |
-|---|---|---|
-| `max_fails` (*K*) | Vecinos seguidos sin mejora para terminar la búsqueda local | 100 |
-| `strength` (*k*) | Cambios aleatorios de la perturbación | 5 |
-| `w_insert`, `w_reorient`, `w_swap` | Probabilidad relativa de cada movimiento | 0,2 / 0,4 / 0,4 |
-
-Con *K* = 100, cada ciclo de perturbación y búsqueda local gasta al menos 100 evaluaciones, de modo que, antes de que se cumpla el criterio de parada (500 evaluaciones sin mejora global), el ILS dispone de varios intentos de perturbación. En cada ejecución se registran las perturbaciones realizadas y las aceptadas (`stats`).
+**Conclusión:** la localidad es buena para afinar una carga, pero el ILS necesita también algún mecanismo que cambie su estructura global. La versión 1 tenía lo segundo y le faltaba lo primero; la versión 2, al revés.
 
 ### Ajuste de parámetros
 
@@ -72,7 +62,3 @@ Procedimiento común a las tres metaheurísticas:
 - Se anota aquí cada configuración probada, para que el esfuerzo de ajuste sea comparable entre algoritmos.
 
 Los datos están en `results/tuning/ils/` y se generan con `python scripts/tune.py run ils <nombre> --set parámetro=valor`.
-
-| Configuración | Cambio | Aprov. medio (%) | Desv. típ. | Mín | Máx | Evaluaciones (media) | Conclusión |
-|---|---|---|---|---|---|---|---|
-| `base` | Configuración inicial | 65,89 | 1,17 | 63,93 | 68,30 | 1 200 | Las 20 ejecuciones paran por estancamiento (ninguna llega al tope); la última mejora llega de media en la evaluación 700. El ILS hace de media 3,7 perturbaciones por ejecución (entre 2 y 7) y acepta 1,4. Parte de una solución inicial aleatoria con ~59,5 % de aprovechamiento. |

@@ -41,6 +41,10 @@ ALGORITHMS = {
     "ils": ils,
     "random": random_search,
 }
+DECODER = "T2"                     # decodificador común (docs/02_decodificador.md)
+RUN_OPTIONS = {                    # opciones del marco que necesita cada algoritmo
+    "ils": {"anchor": True},       # el ILS trabaja con posiciones fijadas (sacar y rellenar)
+}
 TUNING_SEEDS = list(range(100, 120))   # 20 semillas de ajuste (la primera ronda de cribado del ILS usó 100-109)
 MAX_EVALUATIONS = 5000   # tope de seguridad común
 OUT = ROOT / "results" / "tuning"
@@ -62,7 +66,8 @@ def full_params(algo, params):
 
 def run_one(job):
     algo, seed, patience, params = job
-    rec = run_algorithm(algo, ALGORITHMS[algo], load_instance(), seed, patience, MAX_EVALUATIONS, **params)
+    rec = run_algorithm(algo, ALGORITHMS[algo], load_instance(), seed, patience, MAX_EVALUATIONS,
+                        decoder=DECODER, **RUN_OPTIONS.get(algo, {}), **params)
     row = rec.to_row()
     row["params"] = json.dumps(full_params(algo, params), sort_keys=True)
     row["history"] = json.dumps(rec.history)
