@@ -55,7 +55,7 @@ Escribe en `results/decoders/`: `runs.csv` (datos brutos), `summary.md` (tablas 
 
 ### `scripts/tune.py`: ajuste de parámetros
 
-Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–109) y el presupuesto común (500 evaluaciones), y guarda los resultados en `results/tuning/<algoritmo>/<nombre>.csv`.
+Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–109) y el presupuesto común (500 evaluaciones), y guarda los resultados en `results/tuning/<algoritmo>/<nombre>.csv` y la mejor carga en `<nombre>_best.json`. **Ojo con los nombres**: Windows no distingue mayúsculas de minúsculas, así que `K10` y `k10` serían el mismo archivo.
 
 ```
 python scripts/tune.py run ils base                          # parámetros por defecto
@@ -84,7 +84,7 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 | `geometry.py` | `Placement(tire, axis, center)` es una rueda colocada (`axis`: 0 = X, 1 = Y, 2 = Z). `half_extents()` devuelve las semiextensiones, `inside_truck()` comprueba la contención (R3), `overlap()` el no solapamiento exacto (R4) e `is_feasible()` la solución completa. `empty_volume()` y `utilization()` calculan la función objetivo. |
 | `decoder.py` | `decode(instancia, secuencia, method="B")` convierte una lista de pares `(código, eje)` en una carga factible y apoyada; `method` puede ser `"A"`, `"B"` o `"C"`. `Decoder(instancia, method="B")` hace lo mismo con `.decode(secuencia)`, pero reutiliza el principio de listas ya decodificadas: mismo resultado y mucho más rápido cuando se decodifican listas parecidas (es el que usa el `Evaluator`). `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `support_gap()` comprueba que ninguna rueda flote. `placed_flags(secuencia, carga)` indica qué ruedas de la lista se cargaron. |
 | `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, max_evaluations)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `BudgetExhausted` al agotar el presupuesto y guarda la mejor solución (`best`) y la curva de convergencia (`history`). `run_algorithm(nombre, algoritmo, instancia, seed, max_evaluations, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
-| `ils.py` | Iterated Local Search: `ils(ev, rng, max_fails=20, strength=5, w_insert=0.5, w_reorient=0.25, w_swap=0.25)`. Diseño en `04_metaheuristicas.md`. |
+| `ils.py` | Iterated Local Search: `ils(ev, rng, max_fails=20, strength=5, w_insert=0.5, w_reorient=0.25, w_swap=0.25, accept_ties=True)`. Diseño en `04_metaheuristicas.md`. |
 | `random_search.py` | Búsqueda aleatoria: ejemplo mínimo de algoritmo para el marco y línea base de comparación. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 

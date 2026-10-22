@@ -108,9 +108,11 @@ def perturb(seq: list[Gene], rng: random.Random, strength: int) -> list[Gene]:
     return s
 
 
-def accept(candidate: Evaluation, current: Evaluation) -> bool:
-    """Criterio de aceptación: mejor o igual."""
-    return candidate.empty_volume <= current.empty_volume + 1e-12
+def accept(candidate: Evaluation, current: Evaluation, ties: bool = True) -> bool:
+    """Criterio de aceptación: mejor o igual (o solo mejor si `ties` es False)."""
+    if ties:
+        return candidate.empty_volume <= current.empty_volume + 1e-12
+    return candidate.empty_volume < current.empty_volume - 1e-12
 
 
 # ---------------------------------------------------------------------------
@@ -118,13 +120,15 @@ def accept(candidate: Evaluation, current: Evaluation) -> bool:
 # ---------------------------------------------------------------------------
 
 def ils(ev: Evaluator, rng: random.Random, max_fails: int = 20, strength: int = 5,
-        w_insert: float = 0.5, w_reorient: float = 0.25, w_swap: float = 0.25) -> None:
+        w_insert: float = 0.5, w_reorient: float = 0.25, w_swap: float = 0.25,
+        accept_ties: bool = True) -> None:
     """Iterated Local Search. Se detiene cuando el Evaluator agota el presupuesto.
 
     Parámetros:
         max_fails  vecinos seguidos sin mejora para dar por terminada la búsqueda local (K)
         strength   número de cambios aleatorios de la perturbación (k)
         w_*        probabilidad relativa de cada movimiento en la búsqueda local
+        accept_ties  True: acepta el nuevo óptimo si es mejor o igual; False: solo si es mejor
     """
     weights = {"insert_rejected": w_insert, "reorient": w_reorient, "swap": w_swap}
     current = ev.evaluate(initial_solution(ev, rng))
@@ -132,5 +136,5 @@ def ils(ev: Evaluator, rng: random.Random, max_fails: int = 20, strength: int = 
     while True:
         candidate = ev.evaluate(perturb(current.sequence, rng, strength))
         candidate = local_search(ev, candidate, rng, max_fails, weights)
-        if accept(candidate, current):
+        if accept(candidate, current, accept_ties):
             current = candidate

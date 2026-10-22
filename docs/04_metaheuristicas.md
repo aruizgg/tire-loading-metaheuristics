@@ -75,4 +75,24 @@ Los datos están en `results/tuning/ils/` y se generan con `python scripts/tune.
 
 | Configuración | Cambio respecto a la anterior | Aprov. medio (%) | Desv. típ. | Mín | Máx | Evaluación de la última mejora (media) | Conclusión |
 |---|---|---|---|---|---|---|---|
-| `base` | Versión inicial: *K* = 20, *k* = 5, pesos 0,5 / 0,25 / 0,25 | 70,01 | 0,67 | 68,72 | 70,76 | 290 | Supera a la búsqueda aleatoria en las 10 semillas (+5,8 p.p. de media; Wilcoxon p = 0,002). Mejora la solución inicial (67,85 %) en 2,2 p.p. |
+| `base` | Versión inicial: *K* = 20, *k* = 5, pesos 0,5 / 0,25 / 0,25, acepta mejor o igual | 70,01 | 0,67 | 68,72 | 70,76 | 290 | Supera a la búsqueda aleatoria en las 10 semillas (+5,8 p.p. de media; Wilcoxon p = 0,002). Mejora la solución inicial (67,85 %) en 2,2 p.p. |
+
+Primera ronda: se cambia **un solo parámetro** respecto a `base`. Diferencias pareadas con `base` (mediana de las diferencias por semilla y test de Wilcoxon):
+
+| Configuración | Cambio respecto a `base` | Aprov. medio (%) | Desv. típ. | Mín | Máx | Eval. de la última mejora (media) | Δ mediana (p.p.) | p |
+|---|---|---|---|---|---|---|---|---|
+| `k2` | Perturbación *k* = 2 | 70,17 | 0,73 | 69,19 | 71,40 | 405 | +0,09 | 0,49 |
+| `k10` | Perturbación *k* = 10 | 69,56 | 0,65 | 68,38 | 70,43 | 239 | −0,37 | **0,014** |
+| `k20` | Perturbación *k* = 20 | 69,75 | 0,60 | 69,03 | 70,86 | 310 | −0,08 | 0,32 |
+| `fails10` | Búsqueda local *K* = 10 | 69,71 | 0,53 | 68,64 | 70,41 | 355 | −0,31 | 0,13 |
+| `fails40` | Búsqueda local *K* = 40 | 70,36 | 0,65 | 69,10 | 71,37 | 389 | +0,43 | 0,13 |
+| `insert_alto` | Pesos 0,8 / 0,1 / 0,1 (más "adelantar descartada") | 70,02 | 0,69 | 68,91 | 70,88 | 318 | +0,13 | 0,62 |
+| `insert_bajo` | Pesos 0,2 / 0,4 / 0,4 (más reorientar e intercambiar) | 70,39 | 0,41 | 69,59 | 70,79 | 298 | +0,35 | 0,084 |
+| `acepta_mejor` | Acepta solo si mejora estrictamente | 70,01 | 0,67 | 68,72 | 70,76 | 290 | 0 | — |
+
+**Conclusiones de la primera ronda:**
+
+- **Perturbación**: una perturbación fuerte empeora (*k* = 10 es significativamente peor que *k* = 5, p = 0,014). *k* = 2 y *k* = 5 dan resultados equivalentes: conviene una perturbación suave.
+- **Búsqueda local**: una búsqueda más paciente tiende a mejorar (*K* = 40: +0,43 p.p.) y una menos paciente a empeorar (*K* = 10: −0,31 p.p.), aunque con 10 semillas ninguna diferencia es significativa (p = 0,13).
+- **Pesos de los movimientos**: dar más peso a reorientar e intercambiar tiende a mejorar (+0,35 p.p., p = 0,084) y reduce la variabilidad (desv. típ. 0,41). Dar más peso al movimiento específico de adelantar descartadas no aporta nada.
+- **Criterio de aceptación**: aceptar solo mejoras estrictas da **exactamente** los mismos resultados en las 10 semillas: en la práctica nunca se produce un empate exacto de espacio vacío entre dos óptimos locales, así que los dos criterios son equivalentes en este problema. Se mantiene "mejor o igual".

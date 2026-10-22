@@ -9,6 +9,8 @@ Uso:
   python scripts/tune.py run ils k10 --set strength=10
   python scripts/tune.py run random base
 
+  # la mejor carga de cada configuración queda en results/tuning/<algoritmo>/<nombre>_best.json
+
   # tabla con todas las configuraciones probadas de un algoritmo
   python scripts/tune.py summary ils
   python scripts/tune.py summary ils --ref base     # compara cada una con 'base' (Wilcoxon)
@@ -31,6 +33,7 @@ import numpy as np  # noqa: E402
 from tire_loading.framework import run_algorithm  # noqa: E402
 from tire_loading.ils import ils  # noqa: E402
 from tire_loading.instance import load_instance  # noqa: E402
+from tire_loading.io_json import to_dict  # noqa: E402
 from tire_loading.random_search import random_search  # noqa: E402
 
 ALGORITHMS = {
@@ -62,7 +65,8 @@ def run_one(job):
     row = rec.to_row()
     row["params"] = json.dumps(full_params(algo, params), sort_keys=True)
     row["history"] = json.dumps(rec.history)
-    return row
+    row["best_sequence"] = json.dumps(rec.best_sequence)
+    return row, to_dict(f"{algo}-seed{seed}", rec.best_placements)
 
 
 def cmd_run(args):
@@ -70,9 +74,12 @@ def cmd_run(args):
     params = {k: parse_value(v) for k, v in params.items()}
     jobs = [(args.algorithm, s, args.budget, params) for s in args.seeds]
     with ProcessPoolExecutor(max_workers=args.workers) as ex:
-        rows = list(ex.map(run_one, jobs))
+        results = list(ex.map(run_one, jobs))
+    rows = [r for r, _ in results]
     out = OUT / args.algorithm
     out.mkdir(parents=True, exist_ok=True)
+    k = max(range(len(rows)), key=lambda i: rows[i]["utilization"])   # mejor carga, para el visor
+    (out / f"{args.name}_best.json").write_text(json.dumps(results[k][1], indent=2), encoding="utf-8")
     path = out / f"{args.name}.csv"
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
