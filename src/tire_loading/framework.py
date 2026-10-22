@@ -35,6 +35,7 @@ from .instance import Instance
 from .io_json import to_dict
 
 
+DEFAULT_PATIENCE = 500           # X: evaluaciones seguidas sin mejora para parar (común a todas)
 DEFAULT_MAX_EVALUATIONS = 5000   # tope de seguridad: evita ejecuciones interminables
 
 
@@ -53,7 +54,7 @@ class Evaluation:
 class Evaluator:
     """Evalúa soluciones, cuenta las evaluaciones, recuerda la mejor y aplica el criterio de parada."""
 
-    def __init__(self, instance: Instance, patience: int,
+    def __init__(self, instance: Instance, patience: int = DEFAULT_PATIENCE,
                  max_evaluations: int = DEFAULT_MAX_EVALUATIONS, decoder: str = "B"):
         self.instance = instance
         self.patience = patience                     # evaluaciones seguidas sin mejora para parar
@@ -143,7 +144,7 @@ Algorithm = Callable[..., None]
 
 
 def run_algorithm(name: str, algorithm: Algorithm, instance: Instance, seed: int,
-                  patience: int, max_evaluations: int = DEFAULT_MAX_EVALUATIONS,
+                  patience: int = DEFAULT_PATIENCE, max_evaluations: int = DEFAULT_MAX_EVALUATIONS,
                   decoder: str = "B", **params) -> RunRecord:
     """Ejecuta una metaheurística con una semilla hasta que se cumple el criterio de parada."""
     rng = random.Random(seed)

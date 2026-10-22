@@ -5,8 +5,8 @@ Las semillas de ajuste (100-119 por defecto) son distintas de las de la comparac
 
 Uso:
   # ejecutar una configuración (se guarda en results/tuning/<algoritmo>/<nombre>.csv)
-  python scripts/tune.py run sa base --patience 200
-  python scripts/tune.py run sa t50 --patience 200 --set t0=50
+  python scripts/tune.py run sa base
+  python scripts/tune.py run sa t50 --set t0=50
   python scripts/tune.py run random base
 
   # la mejor carga de cada configuración queda en results/tuning/<algoritmo>/<nombre>_best.json
@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import numpy as np  # noqa: E402
 
-from tire_loading.framework import run_algorithm  # noqa: E402
+from tire_loading.framework import DEFAULT_PATIENCE, run_algorithm  # noqa: E402
 from tire_loading.instance import load_instance  # noqa: E402
 from tire_loading.io_json import to_dict  # noqa: E402
 from tire_loading.random_search import random_search  # noqa: E402
@@ -134,8 +134,8 @@ def main():
     r.add_argument("name")
     r.add_argument("--set", nargs="*", default=[], metavar="PARAM=VALOR")
     r.add_argument("--seeds", type=int, nargs="*", default=TUNING_SEEDS)
-    r.add_argument("--patience", type=int, required=True,
-                   help="evaluaciones seguidas sin mejora para parar (X)")
+    r.add_argument("--patience", type=int, default=DEFAULT_PATIENCE,
+                   help="evaluaciones seguidas sin mejora para parar (X, 500 por defecto)")
     r.add_argument("--workers", type=int, default=2)
     s = sub.add_parser("summary")
     s.add_argument("algorithm", choices=ALGORITHMS)

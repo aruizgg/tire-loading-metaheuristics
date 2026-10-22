@@ -32,11 +32,17 @@ Cada metaheurística es una función que recibe el evaluador, un generador de n�
 
 ## 4. Criterio de parada
 
-Todas las metaheurísticas usan **el mismo criterio de parada, por estancamiento**: la ejecución termina cuando pasan **X evaluaciones seguidas sin mejorar la mejor solución encontrada**. Una evaluación es una llamada al decodificador; cuenta siempre, aunque la solución ya se hubiera evaluado antes. Cada vez que se encuentra una solución mejor, la cuenta vuelve a cero.
+Todas las metaheurísticas usan **el mismo criterio de parada, por estancamiento**: la ejecución termina cuando pasan **X = 500 evaluaciones seguidas sin mejorar la mejor solución encontrada**. Una evaluación es una llamada al decodificador; cuenta siempre, aunque la solución ya se hubiera evaluado antes. Cada vez que se encuentra una solución mejor, la cuenta vuelve a cero.
 
 Además hay un **tope de seguridad de 5 000 evaluaciones**, igual para todas, por si una ejecución no llegara a estancarse nunca. Se registra cuál de los dos motivos detuvo cada ejecución (`stop_reason`).
 
-**Valor de X:** pendiente de fijar con pruebas. Será el mismo para las tres metaheurísticas.
+**Valor de X: 500 evaluaciones**, el mismo para las tres metaheurísticas. Se ha elegido así porque:
+
+- **No corta a los algoritmos mientras exploran.** Una metaheurística puede pasar bastantes evaluaciones sin mejorar y seguir haciendo su trabajo: el ILS tras cada perturbación, el recocido simulado mientras la temperatura es alta, el VND al recorrer un vecindario. Un X demasiado pequeño favorecería a los algoritmos que mejoran rápido al principio y penalizaría a los que exploran.
+- **Para bastante antes del tope.** 500 es el 10 % del tope de seguridad, de modo que lo normal es que las ejecuciones terminen por estancamiento y no por el tope.
+- **Tiempo asumible.** Con unos 0,13 s por evaluación, una ejecución típica (1 000–2 000 evaluaciones) tarda 2–4 minutos.
+
+Cuando estén implementadas las metaheurísticas se comprobará que casi ninguna ejecución termina por el tope y que la última mejora suele quedar claramente antes del final.
 
 **Por qué este criterio.** Cada algoritmo se ejecuta mientras sigue encontrando mejoras y se detiene cuando deja de progresar, en lugar de cortarlo a un número fijo de evaluaciones que puede ser demasiado corto para unos y demasiado largo para otros.
 
