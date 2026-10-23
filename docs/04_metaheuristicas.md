@@ -52,6 +52,18 @@ Para dar localidad a los movimientos, la solución pasa a ser la carga con las p
 
 **Perturbación por segmentos.** En lugar de una zona de ruedas vecinas en el espacio, se saca un **segmento** de *k* ruedas consecutivas de la lista de cargadas (elemento de inicio al azar y longitud *k*) y se rellena (`remove_segment`, opción `perturbation="segment"`). Así se puede tocar cualquier tramo de la carga, incluido el fondo del camión, sin alterar el resto. Con *k* = 5 (`segmento_k5`): **62,67 %** (desv. típ. 1,79), igual que la zona en 14 de 20 semillas y mejor en ninguna (Wilcoxon p = 0,04). En 14 de 20 semillas la mejor solución ya se tiene al terminar la primera búsqueda local: con 5 ruedas la perturbación no saca a la búsqueda del óptimo local. Hipótesis siguiente: probar segmentos más largos.
 
+**Segmentos más largos.** Con las mismas 20 semillas:
+
+| Configuración | Aprov. medio (%) | Desv. típ. | Semillas mejor / peor que `base` | Wilcoxon p | Perturbaciones por ejecución |
+|---|---|---|---|---|---|
+| `base` (zona de 5) | 62,84 | 1,98 | — | — | 5,7 |
+| `segmento_k5` | 62,67 | 1,79 | 0 / 6 | 0,04 | 4,6 |
+| `segmento_k15` | 62,67 | 1,76 | 1 / 6 | 0,09 | 4,8 |
+| `segmento_k30` | 62,68 | 1,89 | 2 / 10 | 0,06 | 4,3 |
+| `segmento_k60` | 62,80 | 2,01 | 4 / 10 | 0,38 | 4,3 |
+
+El tamaño del segmento no cambia el resultado: con segmentos más largos hay más semillas que mejoran y también más que empeoran, pero la media no se mueve. Lo que sí se ve es que **cada ejecución solo hace 4–5 perturbaciones**: la búsqueda local gasta al menos *K* = 100 evaluaciones antes de terminar y la parada común corta a las 500 sin mejora, así que tras la última mejora apenas caben 4 o 5 intentos de salto. Hipótesis siguiente: bajar *K* para que quepan más perturbaciones en el mismo presupuesto.
+
 **Conclusión:** la localidad es buena para afinar una carga, pero el ILS necesita también algún mecanismo que cambie su estructura global. La versión 1 tenía lo segundo y le faltaba lo primero; la versión 2, al revés.
 
 ### Ajuste de parámetros
