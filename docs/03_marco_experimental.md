@@ -24,7 +24,7 @@ Cada metaheurística es una función que recibe el evaluador, un generador de n�
 
 | Condición | Cómo se garantiza |
 |---|---|
-| Mismo problema, ruedas, camión y restricciones | Las tres leen la misma instancia (`data/tires.json`) y colocan las ruedas con el mismo decodificador (B, ver `02_decodificador.md`), que solo genera cargas factibles. |
+| Mismo problema, ruedas, camión y restricciones | Las tres leen la misma instancia (`data/tires.json`) y colocan las ruedas con el mismo decodificador (ver `02_decodificador.md`), que solo genera cargas factibles. |
 | Misma definición de calidad | Las tres evalúan con la misma función: espacio vacío del camión (ver `01_modelo.md`). |
 | Presupuesto equivalente y condición de parada comparable | Todas usan el mismo criterio de parada: X evaluaciones seguidas sin mejorar la mejor solución, con el mismo tope de seguridad. Lo controla el evaluador, no cada algoritmo. Como el número de evaluaciones que usa cada ejecución varía, se registra y se tiene en cuenta en el análisis (apartado 4). |
 | Mismas semillas | Cada ejecución recibe una semilla, de la que sale todo el azar del algoritmo. Se usarán las mismas semillas para las tres metaheurísticas. |
@@ -40,7 +40,7 @@ Además hay un **tope de seguridad de 5 000 evaluaciones**, igual para todas, po
 
 - **No corta a los algoritmos mientras exploran.** Una metaheurística puede pasar bastantes evaluaciones sin mejorar y seguir haciendo su trabajo: el ILS tras cada perturbación, el recocido simulado mientras la temperatura es alta, el VND al recorrer un vecindario. Un X demasiado pequeño favorecería a los algoritmos que mejoran rápido al principio y penalizaría a los que exploran.
 - **Para bastante antes del tope.** 500 es el 10 % del tope de seguridad, de modo que lo normal es que las ejecuciones terminen por estancamiento y no por el tope.
-- **Tiempo asumible.** Con unos 0,13 s por evaluación, una ejecución típica (1 000–2 000 evaluaciones) tarda 2–4 minutos.
+- **Tiempo.** Cada evaluación tarda del orden de 1 s (en un ordenador con un núcleo por ejecución), así que una ejecución típica (1 000–2 000 evaluaciones) tarda entre 15 y 35 minutos. Es costoso, pero asumible lanzando varias ejecuciones en paralelo.
 
 Cuando estén implementadas las metaheurísticas se comprobará que casi ninguna ejecución termina por el tope y que la última mejora suele quedar claramente antes del final.
 
@@ -93,13 +93,6 @@ Casi todo el tiempo de una ejecución se va en decodificar listas. Para que las 
 
 3. **No se repiten intentos inútiles.** Si una rueda de un tipo y orientación no cabe y después no se coloca ninguna otra, tampoco cabrá en el siguiente intento, porque la carga es la misma. Esto evita repetir trabajo al final de la lista, cuando el camión ya está lleno.
 
-**Comprobación:** se han decodificado 33 listas (aleatorias y ordenadas por volumen, con los decodificadores A, B y C) con la versión original y con la optimizada, y las cargas son idénticas rueda a rueda. Un test (`tests/test_decoder.py`) comprueba además que la caché da el mismo resultado que decodificar desde cero.
+**Comprobación:** un test (`tests/test_decoder.py`) comprueba que el decodificador con caché y memoria de fallos da exactamente la misma carga que decodificar desde cero.
 
-**Mejora medida** con 20 vecinos típicos de una búsqueda local (intercambios de dos ruedas y cambios de orientación), decodificador B:
-
-| Listas | Original (s/evaluación) | Optimizado (s/evaluación) | Aceleración |
-|---|---|---|---|
-| Aleatorias | 0,82 | 0,18 | 4,5× |
-| Ordenadas por volumen | 0,37 | 0,12 | 3,2× |
-
-Los tiempos absolutos dependen del ordenador; lo relevante es la proporción.
+**Cuánto ayuda la caché.** Un cambio en la posición *i* de la lista permite reutilizar las *i* primeras ruedas. Como los movimientos se aplican en cualquier posición, de media se reutiliza alrededor de un tercio de la lista; pero las ruedas del final son las más caras de colocar (el camión está casi lleno y hay muchas candidatas), así que el ahorro en tiempo es menor. La aceleración que más pesa es la primera.

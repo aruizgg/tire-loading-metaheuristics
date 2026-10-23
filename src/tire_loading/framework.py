@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
 
-from .decoder import Decoder, Gene, anchor_sequence
+from .decoder import Decoder, Gene
 from .geometry import Placement, empty_volume, is_feasible, utilization
 from .instance import Instance
 from .io_json import to_dict
@@ -55,16 +55,11 @@ class Evaluator:
     """Evalúa soluciones, cuenta las evaluaciones, recuerda la mejor y aplica el criterio de parada."""
 
     def __init__(self, instance: Instance, patience: int = DEFAULT_PATIENCE,
-                 max_evaluations: int = DEFAULT_MAX_EVALUATIONS, decoder: str = "B",
-                 anchor: bool = False):
+                 max_evaluations: int = DEFAULT_MAX_EVALUATIONS):
         self.instance = instance
         self.patience = patience                     # evaluaciones seguidas sin mejora para parar
         self.max_evaluations = max_evaluations       # tope de seguridad
-        self.decoder = decoder
-        # anchor=True: la solución devuelta lleva fijada la posición de cada rueda cargada,
-        # de modo que al modificarla las demás ruedas se quedan donde estaban (localidad)
-        self.anchor = anchor
-        self._decoder = Decoder(instance, decoder)   # con caché de prefijos: mismos resultados, más rápido
+        self._decoder = Decoder(instance)            # con caché de prefijos: mismos resultados, más rápido
         self.evaluations = 0
         self.last_improvement = 0                    # evaluación en que se encontró la mejor solución
         self.best: Evaluation | None = None
@@ -92,9 +87,7 @@ class Evaluator:
         if self.stop_reason:
             raise StopSearch
         seq = list(sequence)
-        placements, centers = self._decoder.decode_detailed(seq)
-        if self.anchor:
-            seq = anchor_sequence(seq, centers)
+        placements = self._decoder.decode(seq)
         self.evaluations += 1
         res = Evaluation(seq, placements,
                          utilization(placements, self.instance.truck),
@@ -127,7 +120,6 @@ class RunRecord:
     stop_reason: str            # 'estancamiento' o 'tope'
     time_s: float
     feasible: bool
-    decoder: str
     patience: int
     max_evaluations: int
     params: dict = field(default_factory=dict)
@@ -145,7 +137,7 @@ class RunRecord:
             "evaluations": self.evaluations, "last_improvement": self.last_improvement,
             "time_to_best_s": self.time_to_best_s,
             "stop_reason": self.stop_reason, "time_s": self.time_s,
-            "feasible": self.feasible, "decoder": self.decoder,
+            "feasible": self.feasible,
             "patience": self.patience, "max_evaluations": self.max_evaluations,
             "stats": json.dumps(self.stats, sort_keys=True),
         }
@@ -165,10 +157,10 @@ Algorithm = Callable[..., None]
 
 def run_algorithm(name: str, algorithm: Algorithm, instance: Instance, seed: int,
                   patience: int = DEFAULT_PATIENCE, max_evaluations: int = DEFAULT_MAX_EVALUATIONS,
-                  decoder: str = "B", anchor: bool = False, **params) -> RunRecord:
+                  **params) -> RunRecord:
     """Ejecuta una metaheurística con una semilla hasta que se cumple el criterio de parada."""
     rng = random.Random(seed)
-    ev = Evaluator(instance, patience, max_evaluations, decoder, anchor)   # el reloj empieza aquí
+    ev = Evaluator(instance, patience, max_evaluations)   # el reloj empieza aquí
     try:
         algorithm(ev, rng, **params)
     except StopSearch:
@@ -188,7 +180,7 @@ def run_algorithm(name: str, algorithm: Algorithm, instance: Instance, seed: int
         time_to_best_s=ev.time_to_best,
         stop_reason=ev.stop_reason or "fin del algoritmo", time_s=elapsed,
         feasible=is_feasible(best.placements, instance.truck),
-        decoder=decoder, patience=patience, max_evaluations=max_evaluations, params=params,
+        patience=patience, max_evaluations=max_evaluations, params=params,
         stats=dict(ev.stats),
         history=history, best_sequence=best.sequence, best_placements=best.placements,
     )

@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tire_loading.decoder import (  # noqa: E402
-    decode, random_sequence, required_separation, support_gap,
+    Decoder, decode, placed_flags, random_sequence, required_separation, support_gap,
 )
 from tire_loading.geometry import Placement, is_feasible, overlap  # noqa: E402
 from tire_loading.instance import TireType, load_instance  # noqa: E402
@@ -29,20 +29,11 @@ def test_vectorized_separation_matches_overlap():
             assert (abs(D[0, d]) < g - 1e-9) == overlap(p, q)
 
 
-@pytest.mark.parametrize("method", ["B", "C"])
-def test_decoded_loads_are_feasible_and_supported(method):
+def test_decoded_loads_are_feasible_and_supported():
     inst = load_instance()
     seq = random_sequence(inst, random.Random(0))
-    placements = decode(inst, seq, method)
+    placements = decode(inst, seq)
     assert len(placements) > 50
-    assert is_feasible(placements, inst.truck)
-    assert support_gap(placements, inst) < 1e-6
-
-
-def test_grid_decoder_small():
-    inst = load_instance()
-    seq = random_sequence(inst, random.Random(0))[:25]
-    placements = decode(inst, seq, "A")
     assert is_feasible(placements, inst.truck)
     assert support_gap(placements, inst) < 1e-6
 
@@ -50,24 +41,46 @@ def test_grid_decoder_small():
 def test_first_tire_goes_to_corner():
     inst = load_instance()
     r12 = inst.type_by_code("R12")
-    (p,) = decode(inst, [("R12", 2)], "C")
+    (p,) = decode(inst, [("R12", 2)])
     assert p.center == pytest.approx((r12.radius, r12.radius, r12.width / 2))
+
+
+def test_tangents_nest_tires():
+    """Las tangentes permiten encajar ruedas en el hueco entre otras (empaquetado en panal):
+    hay parejas de ruedas de pie, alineadas, más cerca que un diámetro en las dos direcciones."""
+    inst = load_instance()
+    r1 = inst.type_by_code("R1")
+    ps = decode(inst, [("R1", 0)] * 15)               # de pie, mirando a la puerta
+    nested = [(p, q) for i, p in enumerate(ps) for q in ps[:i]
+              if abs(p.center[0] - q.center[0]) < 1e-9
+              and abs(p.center[1] - q.center[1]) < 2 * r1.radius - 1e-6
+              and abs(p.center[2] - q.center[2]) < 2 * r1.radius - 1e-6]
+    assert nested
+    assert is_feasible(ps, inst.truck)
+
+
+def test_orientation_is_never_changed():
+    inst = load_instance()
+    seq = random_sequence(inst, random.Random(2))
+    placements = decode(inst, seq)
+    flags = placed_flags(seq, placements)
+    loaded = [g for g, f in zip(seq, flags) if f]
+    assert [(p.tire.code, p.axis) for p in placements] == [(g[0], g[1]) for g in loaded]
 
 
 def test_inventory_is_respected():
     inst = load_instance()
-    placements = decode(inst, [("R1", 2)] * 20, "B")
+    placements = decode(inst, [("R1", 2)] * 20)
     assert len(placements) == 15
 
 
 def test_cached_decoder_gives_identical_results():
     """La caché de prefijos y la memoria de fallos no cambian el resultado."""
-    from tire_loading.decoder import Decoder
     inst = load_instance()
     rng = random.Random(4)
     base = random_sequence(inst, rng)[:90]
-    plain = Decoder(inst, "B", cache_size=0, skip_failed=False)
-    fast = Decoder(inst, "B", cache_size=4)
+    plain = Decoder(inst, cache_size=0, skip_failed=False)
+    fast = Decoder(inst, cache_size=4)
     key = lambda ps: [(p.tire.code, p.axis, p.center) for p in ps]
     for _ in range(6):
         s = list(base)
@@ -75,50 +88,3 @@ def test_cached_decoder_gives_identical_results():
         s[i], s[j] = s[j], s[i]
         assert key(fast.decode(s)) == key(plain.decode(s))
     assert fast.genes_reused > 0
-
-
-def test_fixed_positions_reproduce_the_load():
-    """Con todas las posiciones fijadas, se obtiene exactamente la misma carga."""
-    from tire_loading.decoder import Decoder, anchor_sequence
-    inst = load_instance()
-    dec = Decoder(inst, "B")
-    seq = random_sequence(inst, random.Random(5))
-    placements, centers = dec.decode_detailed(seq)
-    again, _ = dec.decode_detailed(anchor_sequence(seq, centers))
-    key = lambda ps: sorted((p.tire.code, p.axis, tuple(round(v, 9) for v in p.center)) for p in ps)
-    assert key(again) == key(placements)
-
-
-def test_fixed_positions_give_locality():
-    """Al reorientar una rueda, el resto de ruedas fijadas no se mueve de sitio."""
-    from tire_loading.decoder import Decoder, anchor_sequence
-    inst = load_instance()
-    dec = Decoder(inst, "B")
-    seq = random_sequence(inst, random.Random(6))
-    placements, centers = dec.decode_detailed(seq)
-    anchored = anchor_sequence(seq, centers)
-    i = next(k for k, c in enumerate(centers) if c is not None and c[1][2] > 1.5)  # una rueda alta
-    code, axis, _ = anchored[i]
-    anchored[i] = (code, (axis + 1) % 3)
-    new, _ = dec.decode_detailed(anchored)
-    assert is_feasible(new, inst.truck) and support_gap(new, inst) < 1e-6
-    key = lambda ps: {(p.tire.code, p.axis, tuple(round(v, 9) for v in p.center)) for p in ps}
-    kept = key(placements) & key(new)
-    assert len(kept) >= len(placements) - 3
-
-
-def test_remove_and_refill_moves():
-    """Sacar y rellenar: cargas factibles, apoyadas, y solo cambia la zona afectada."""
-    from tire_loading.framework import Evaluator
-    from tire_loading.moves import loaded_indices, remove_one, remove_zone
-    inst = load_instance()
-    rng = random.Random(7)
-    ev = Evaluator(inst, patience=100, anchor=True)
-    cur = ev.evaluate(random_sequence(inst, rng))
-    assert len(loaded_indices(cur.sequence)) == len(cur.placements)
-    key = lambda ps: {(p.tire.code, p.axis, tuple(round(v, 9) for v in p.center)) for p in ps}
-    for move in (lambda s: remove_one(s, rng), lambda s: remove_zone(s, rng, 6)):
-        nb = ev.evaluate(move(cur.sequence))
-        assert is_feasible(nb.placements, inst.truck) and support_gap(nb.placements, inst) < 1e-6
-        assert sorted(g[0] for g in nb.sequence) == sorted(g[0] for g in cur.sequence)
-        assert len(key(nb.placements) & key(cur.placements)) >= len(cur.placements) - 12

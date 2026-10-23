@@ -37,29 +37,13 @@ python scripts/random_solution.py --seed 7 --mode touching --n 80
 
 **Para qué sirve:** validar en el visor la geometría (contención, no solapamiento, orientaciones y formato JSON). **No es un algoritmo de optimización:** las ruedas flotan y el aprovechamiento ronda el 15 %.
 
-### `scripts/compare_decoders.py`: comparar los decodificadores
-
-Decodifica las mismas listas de ruedas con varios decodificadores (por defecto A, B y C; se eligen con `--methods`, y `--out` indica la carpeta de resultados) y compara aprovechamiento, ruedas cargadas y tiempo, con tests estadísticos (Friedman y Wilcoxon). Hay dos escenarios: listas en orden aleatorio y listas ordenadas por volumen decreciente.
-
-```
-python scripts/compare_decoders.py              # 30 listas por escenario (tarda unos minutos)
-python scripts/compare_decoders.py --seeds 3    # prueba rápida
-```
-
-| Opción | Por defecto | Significado |
-|---|---|---|
-| `--seeds` | 30 | Listas por escenario (semillas 0, 1, …) |
-| `--workers` | 2 | Procesos en paralelo |
-
-Escribe en `results/decoders/`: `runs.csv` (datos brutos), `summary.md` (tablas y tests), `utilization.png`, `time.png` y `best_A.json`, `best_B.json` y `best_C.json` (la mejor carga de cada uno, para abrir en el visor). El análisis está en `docs/02_decodificador.md`.
-
 ### `scripts/tune.py`: ajuste de parámetros
 
 Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–119) y el criterio de parada común (500 evaluaciones seguidas sin mejora, con tope de 5 000), y guarda los resultados en `results/tuning/<algoritmo>/<nombre>.csv` y la mejor carga en `<nombre>_best.json`. **Ojo con los nombres**: Windows no distingue mayúsculas de minúsculas, así que `K10` y `k10` serían el mismo archivo.
 
 ```
-python scripts/tune.py run ils base                                # parámetros por defecto
-python scripts/tune.py run ils k20 --set strength=20               # cambiando un parámetro
+python scripts/tune.py run random base                             # parámetros por defecto
+python scripts/tune.py run ils k25 --set max_fails=25              # cambiando un parámetro (cuando el ILS esté registrado)
 python scripts/tune.py summary ils --ref base                      # tabla comparativa (y summary.md)
 ```
 
@@ -70,7 +54,7 @@ python scripts/tune.py summary ils --ref base                      # tabla compa
 | `--patience` | 500 | X: evaluaciones seguidas sin mejora para parar |
 | `--workers` | 2 | Procesos en paralelo |
 
-Cada configuración tarda entre 30 y 60 minutos con 2 procesos (depende de cuándo se estanque cada ejecución); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
+Cada ejecución tarda del orden de 15–35 minutos, así que conviene usar tantos procesos como núcleos tenga el ordenador (`--workers`); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Para añadir un algoritmo (ILS, SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
 
 ---
 
@@ -82,10 +66,8 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 |---|---|
 | `instance.py` | `load_instance()` lee `data/tires.json` y devuelve el camión y los 12 tipos (`width`, `diameter`, `radius`, `volume`, `units`). `type_by_code("R7")` busca un tipo por su código. |
 | `geometry.py` | `Placement(tire, axis, center)` es una rueda colocada (`axis`: 0 = X, 1 = Y, 2 = Z). `half_extents()` devuelve las semiextensiones, `inside_truck()` comprueba la contención (R3), `overlap()` el no solapamiento exacto (R4) e `is_feasible()` la solución completa. `empty_volume()` y `utilization()` calculan la función objetivo. |
-| `decoder.py` | `decode(instancia, secuencia, method="B")` convierte una lista de pares `(código, eje)` en una carga factible y apoyada; `method` puede ser `"A"`, `"B"`, `"C"`, `"T"` (B con posiciones tangentes; apartado 8 de `02_decodificador.md`), `"TC"` (T con compactación horizontal; apartado 9) o `"T2"` (T con segunda pasada de relleno al construir la carga; apartado 10). `"T2K"`, `"T2L"`, `"T2A"`, `"T2G"` y `"T2H"` son T2 con otras reglas de elección de la posición (contactos, lo más bajo en la zona ocupada, capas, menor crecimiento y menor hueco), descartadas en el apartado 11. `Decoder(instancia, method="B")` hace lo mismo con `.decode(secuencia)`, pero reutiliza el principio de listas ya decodificadas: mismo resultado y mucho más rápido cuando se decodifican listas parecidas (es el que usa el `Evaluator`). `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `support_gap()` comprueba que ninguna rueda flote. `placed_flags(secuencia, carga)` indica qué ruedas de la lista se cargaron. **Posiciones fijadas:** una rueda puede escribirse como `(código, eje, (x, y, z))` y entonces se queda en esa posición; `Decoder.decode_detailed()` devuelve también el centro de cada rueda de la lista y `anchor_sequence()` fija las posiciones de una carga (ver apartado 7 de `02_decodificador.md`). |
-| `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, patience=500, max_evaluations=5000, anchor=False)` (con `anchor=True` cada solución evaluada se devuelve con las posiciones de sus ruedas fijadas) evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `StopSearch` cuando pasan `patience` evaluaciones seguidas sin mejora (o al llegar al tope) y guarda la mejor solución (`best`), la evaluación y el tiempo en que se encontró (`last_improvement`, `time_to_best`) y la curva de convergencia (`history`: evaluación, aprovechamiento y segundos de cada mejora). `run_algorithm(nombre, algoritmo, instancia, seed, patience=500, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
-| `moves.py` | Movimientos de sacar y rellenar sobre soluciones con posiciones fijadas: `remove_one(secuencia, rng)` saca una rueda cargada; `remove_zone(secuencia, rng, size)` saca una zona de `size` ruedas vecinas. Requieren `Evaluator(..., anchor=True)`. |
-| `ils.py` | Iterated Local Search con sacar y rellenar: `ils(ev, rng, max_fails=100, strength=5)`; necesita `Evaluator(..., anchor=True)`. Anota en `ev.stats` las perturbaciones realizadas y aceptadas. Diseño en `04_metaheuristicas.md`. |
+| `decoder.py` | `decode(instancia, secuencia)` convierte una lista de pares `(código, eje)` en una carga factible y apoyada (puntos extremos + tangentes, gravedad, regla del fondo, una sola pasada; ver `02_decodificador.md`). `Decoder(instancia)` hace lo mismo con `.decode(secuencia)`, pero reutiliza el principio de listas ya decodificadas: mismo resultado y más rápido cuando se decodifican listas parecidas (es el que usa el `Evaluator`). `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `placed_flags(secuencia, carga)` indica qué ruedas de la lista se cargaron. `support_gap()` comprueba que ninguna rueda flote. |
+| `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, patience=500, max_evaluations=5000)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `StopSearch` cuando pasan `patience` evaluaciones seguidas sin mejora (o al llegar al tope) y guarda la mejor solución (`best`), la evaluación y el tiempo en que se encontró (`last_improvement`, `time_to_best`) y la curva de convergencia (`history`: evaluación, aprovechamiento y segundos de cada mejora). `run_algorithm(nombre, algoritmo, instancia, seed, patience=500, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
 | `random_search.py` | Búsqueda aleatoria: ejemplo mínimo de algoritmo para el marco y línea base de comparación. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 
@@ -138,7 +120,7 @@ rec.save("results/prueba.json")
 
 `src/tire_loading/random_search.py` es un ejemplo completo de cuatro líneas.
 
-**Ojo con el tiempo:** cada evaluación tarda del orden de 0,1-0,2 s (menos si la lista se parece a otras evaluadas justo antes, gracias a la caché del decodificador). Para pruebas, usad un `patience` pequeño (20-50 evaluaciones).
+**Ojo con el tiempo:** cada evaluación tarda del orden de 1 s (algo menos si la lista se parece a otras evaluadas justo antes, gracias a la caché del decodificador). Para pruebas, usad un `patience` pequeño (20-50 evaluaciones).
 
 ---
 
@@ -148,4 +130,4 @@ rec.save("results/prueba.json")
 python -m pytest
 ```
 
-`tests/test_geometry.py` comprueba los volúmenes, la contención y la fórmula de no solapamiento, comparándola con muestreo aleatorio. Lanzadlos después de tocar `geometry.py`.
+`tests/test_geometry.py` comprueba los volúmenes, la contención y la fórmula de no solapamiento, comparándola con muestreo aleatorio. `tests/test_decoder.py` comprueba que las cargas son factibles y están apoyadas, que se respeta la orientación de la lista y que la caché no cambia el resultado. `tests/test_framework.py` comprueba el criterio de parada y la reproducibilidad. Lanzadlos después de tocar el código común.
