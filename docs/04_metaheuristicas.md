@@ -89,7 +89,7 @@ Sacar segmentos de 60 ruedas (un tercio de la carga) con *K* = 10 da la mejor co
 
 | Configuración | Aprov. medio (%) | Desv. típ. | Mín | Máx | Mejor / peor que `base` | p | Mejor / peor que la versión 1 | p |
 |---|---|---|---|---|---|---|---|---|
-| `K10_segmento_k60` | 63,96 | 1,37 | 60,63 | 67,17 | 15 / 4 | 0,006 | — | — |
+| `K10_segmento_k60` | 63,96 | 1,37 | 62,11 | 67,17 | 15 / 4 | 0,006 | — | — |
 | `K10_segmento_k90` | 64,55 | 1,49 | 60,96 | 67,24 | 16 / 3 | 0,001 | 4 / 16 | 0,003 |
 | `K10_segmento_k120` | **67,30** | 1,42 | 64,24 | **69,82** | 20 / 0 | 2·10⁻⁶ | 15 / 5 | 0,003 |
 
