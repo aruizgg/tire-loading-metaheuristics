@@ -64,6 +64,17 @@ Para dar localidad a los movimientos, la solución pasa a ser la carga con las p
 
 El tamaño del segmento no cambia el resultado: con segmentos más largos hay más semillas que mejoran y también más que empeoran, pero la media no se mueve. Lo que sí se ve es que **cada ejecución solo hace 4–5 perturbaciones**: la búsqueda local gasta al menos *K* = 100 evaluaciones antes de terminar y la parada común corta a las 500 sin mejora, así que tras la última mejora apenas caben 4 o 5 intentos de salto. Hipótesis siguiente: bajar *K* para que quepan más perturbaciones en el mismo presupuesto.
 
+**Búsqueda local más corta (*K*).** Con la perturbación de `base` (zona de 5) y las mismas 20 semillas:
+
+| Configuración | Aprov. medio (%) | Desv. típ. | Máx | Semillas mejor / peor que `base` | Wilcoxon p | Perturbaciones por ejecución |
+|---|---|---|---|---|---|---|
+| `base` (*K* = 100) | 62,84 | 1,98 | 66,62 | — | — | 5,7 |
+| `busqueda_K50` | 62,81 | 2,08 | 66,83 | 5 / 4 | 1 | 13 |
+| `busqueda_K25` | 62,89 | 2,41 | 67,19 | 7 / 3 | 0,33 | 32 |
+| `busqueda_K10` | 63,24 | 2,45 | 67,53 | 9 / 2 | 0,04 | 86 |
+
+La hipótesis se confirma en parte: con *K* = 10 caben 86 perturbaciones por ejecución y el resultado mejora, pero poco (+0,4 puntos de media; p = 0,04 sin corregir, que deja de ser significativo al aplicar Holm sobre todas las configuraciones probadas). Muchos saltos pequeños siguen sin cambiar la estructura general de la carga. Hipótesis siguiente: combinar *K* = 10 con segmentos largos, ahora que hay muchas más perturbaciones.
+
 **Conclusión:** la localidad es buena para afinar una carga, pero el ILS necesita también algún mecanismo que cambie su estructura global. La versión 1 tenía lo segundo y le faltaba lo primero; la versión 2, al revés.
 
 ### Ajuste de parámetros
