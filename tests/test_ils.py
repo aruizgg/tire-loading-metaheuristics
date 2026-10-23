@@ -35,3 +35,20 @@ def test_ils_runs_and_is_reproducible():
     assert a.feasible and a.evaluations <= 25
     assert a.utilization == b.utilization and a.best_sequence == b.best_sequence
     assert a.stats["perturbations"] >= 1
+
+
+def test_segment_perturbation_keeps_the_rest():
+    """Sacar un segmento: salen k ruedas cargadas consecutivas y el resto no se mueve."""
+    from tire_loading.ils import remove_segment
+    from tire_loading.moves import loaded_indices
+    from tire_loading.geometry import is_feasible
+    inst = load_instance()
+    ev = Evaluator(inst, patience=50, decoder="T2", anchor=True)
+    cur = ev.evaluate(random_sequence(inst, random.Random(3)))
+    new_seq = remove_segment(cur.sequence, random.Random(9), 20)
+    assert len(loaded_indices(new_seq)) == len(loaded_indices(cur.sequence)) - 20
+    nb = ev.evaluate(new_seq)
+    assert is_feasible(nb.placements, inst.truck)
+    key = lambda ps: {(p.tire.code, p.axis, tuple(round(v, 9) for v in p.center)) for p in ps}
+    assert len(key(nb.placements) & key(cur.placements)) >= len(cur.placements) - 30
+    assert sorted(g[0] for g in nb.sequence) == sorted(g[0] for g in cur.sequence)

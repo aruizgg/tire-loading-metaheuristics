@@ -50,6 +50,8 @@ Para dar localidad a los movimientos, la solución pasa a ser la carga con las p
 
 **Resultado** (las mismas 20 semillas): **62,84 %** (desv. típ. 1,98, mín 59,94, máx 66,62), significativamente **peor** que la versión 1 (mediana de las diferencias −2,9 puntos, mejor solo en 2 de 20 semillas, Wilcoxon p = 2·10⁻⁵). La carga inicial es mejor (61,66 % frente a ~59,5 %), pero la búsqueda solo la mejora **1,2 puntos**: cada movimiento cambia muy poco (~1 % del camión al sacar una rueda) y la estructura general de la carga (dónde y cómo van las ruedas grandes), que fija la lista aleatoria inicial, apenas se puede modificar. Cada ejecución hace de media 883 evaluaciones, 5,7 perturbaciones (2,6 aceptadas) y tarda unos 2,5 minutos. Datos en `results/tuning/ils/base.csv`.
 
+**Perturbación por segmentos.** En lugar de una zona de ruedas vecinas en el espacio, se saca un **segmento** de *k* ruedas consecutivas de la lista de cargadas (elemento de inicio al azar y longitud *k*) y se rellena (`remove_segment`, opción `perturbation="segment"`). Así se puede tocar cualquier tramo de la carga, incluido el fondo del camión, sin alterar el resto. Con *k* = 5 (`segmento_k5`): **62,67 %** (desv. típ. 1,79), igual que la zona en 14 de 20 semillas y mejor en ninguna (Wilcoxon p = 0,04). En 14 de 20 semillas la mejor solución ya se tiene al terminar la primera búsqueda local: con 5 ruedas la perturbación no saca a la búsqueda del óptimo local. Hipótesis siguiente: probar segmentos más largos.
+
 **Conclusión:** la localidad es buena para afinar una carga, pero el ILS necesita también algún mecanismo que cambie su estructura global. La versión 1 tenía lo segundo y le faltaba lo primero; la versión 2, al revés.
 
 ### Ajuste de parámetros
