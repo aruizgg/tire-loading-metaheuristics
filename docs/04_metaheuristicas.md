@@ -85,6 +85,25 @@ La hipótesis se confirma en parte: con *K* = 10 caben 86 perturbaciones por eje
 
 Sacar segmentos de 60 ruedas (un tercio de la carga) con *K* = 10 da la mejor configuración del ILS v2 hasta ahora: +1,1 puntos sobre `base`, significativo incluso con la corrección de Holm, y la menor dispersión. Con 30 ruedas no se gana nada; una posible explicación es que con 60 se vacía un tramo entero del camión y el relleno puede reorganizarlo, mientras que un hueco de 30 sigue condicionado por las ruedas que lo rodean. Sigue unos 2 puntos por debajo de la versión 1. Hipótesis siguiente: segmentos aún más largos (90 y 120) para encontrar el punto óptimo antes de que la perturbación equivalga a empezar de cero.
 
+**Segmentos aún más largos (*K* = 10).** Cada carga tiene unas 150 ruedas, así que 90 y 120 equivalen a vaciar el 60 % y el 80 % del camión:
+
+| Configuración | Aprov. medio (%) | Desv. típ. | Mín | Máx | Mejor / peor que `base` | p | Mejor / peor que la versión 1 | p |
+|---|---|---|---|---|---|---|---|---|
+| `K10_segmento_k60` | 63,96 | 1,37 | 60,63 | 67,17 | 15 / 4 | 0,006 | — | — |
+| `K10_segmento_k90` | 64,55 | 1,49 | 60,96 | 67,24 | 16 / 3 | 0,001 | 4 / 16 | 0,003 |
+| `K10_segmento_k120` | **67,30** | 1,42 | 64,24 | **69,82** | 20 / 0 | 2·10⁻⁶ | 15 / 5 | 0,003 |
+
+Con segmentos de 120 el ILS v2 supera por primera vez a la versión 1 (mediana de las diferencias +1,35 puntos) y mejora a `base` en las 20 semillas (+4,4 puntos); ambas diferencias se mantienen con la corrección de Holm. Cada ejecución hace unas 60 perturbaciones y tarda unos 3,5 minutos. No tiene sentido vaciar el camión entero: el decodificador volvería a colocar las ruedas en el mismo orden y saldría la misma carga.
+
+**¿Por qué funciona?** Se comprobó si el relleno coloca mejor que la construcción inicial: partiendo de la carga inicial de cada semilla de ajuste, se aplicaron 8 perturbaciones de 120 ruedas (sin búsqueda local) y, como referencia, se construyeron 8 cargas nuevas desde cero.
+
+| Partiendo de la carga inicial… | Cambio medio (p.p.) | Mediana | Veces que mejora | Mejor caso |
+|---|---|---|---|---|
+| Sacar 120 ruedas y rellenar | −2,14 | −2,50 | 25 % | +5,70 |
+| Construir una carga nueva desde cero | +0,39 | +0,50 | 60 % | +7,25 |
+
+El relleno no coloca mejor: empeora la carga tres de cada cuatro veces, probablemente porque las ruedas deben adaptarse a los huecos que deja el tramo conservado. La mejora del ILS viene de **probar muchas reconstrucciones grandes y quedarse solo con las que mejoran** (aceptación) y pulirlas con la búsqueda local. Como una carga nueva desde cero también puede mejorar mucho, se compara con una búsqueda aleatoria (apartado siguiente) para comprobar que el ILS aporta algo más que probar muchas cargas al azar.
+
 **Conclusión:** la localidad es buena para afinar una carga, pero el ILS necesita también algún mecanismo que cambie su estructura global. La versión 1 tenía lo segundo y le faltaba lo primero; la versión 2, al revés.
 
 ### Ajuste de parámetros
