@@ -45,9 +45,14 @@ SCENARIOS = ("aleatoria", "volumen")
 NAMES = {"A": "A · Rejilla", "B": "B · Puntos extremos + gravedad", "C": "C · Puntos extremos + compactación",
          "T": "T · Puntos extremos + tangentes + gravedad",
          "TC": "TC · Puntos extremos + tangentes + compactación",
-         "T2": "T2 · T + segunda pasada (relleno)"}
-SHORT = {"A": "A\nRejilla", "B": "B\nPE + gravedad", "C": "C\nPE + compactación", "T": "T\nPE + tangentes", "TC": "TC\nPE + tang. + compact.", "T2": "T2\nT + 2.ª pasada"}
-COLORS = {"A": "#2a78d6", "B": "#eb6834", "C": "#1baf7a", "T": "#eda100", "TC": "#e87ba4", "T2": "#008300"}
+         "T2": "T2 · T + segunda pasada (relleno)",
+         "T2K": "T2K · T2 eligiendo por número de contactos",
+         "T2L": "T2L · T2 eligiendo lo más bajo dentro de la zona ocupada",
+         "T2A": "T2A · T2 por capas (abajo, fondo, lateral)",
+         "T2G": "T2G · T2 eligiendo el menor crecimiento de la carga",
+         "T2H": "T2H · T2 eligiendo el menor hueco alrededor"}
+SHORT = {"A": "A\nRejilla", "B": "B\nPE + gravedad", "C": "C\nPE + compactación", "T": "T\nPE + tangentes", "TC": "TC\nPE + tang. + compact.", "T2": "T2\nT + 2.ª pasada", "T2K": "T2K\ncontactos", "T2L": "T2L\nlo más bajo", "T2A": "T2A\ncapas", "T2G": "T2G\ncrecimiento", "T2H": "T2H\nhueco"}
+COLORS = {"A": "#2a78d6", "B": "#eb6834", "C": "#1baf7a", "T": "#eda100", "TC": "#e87ba4", "T2": "#008300", "T2K": "#7a5af5", "T2L": "#0aa5b5", "T2A": "#c2410c", "T2G": "#4d7c0f", "T2H": "#be185d"}
 
 
 def make_sequence(inst, scenario, seed):

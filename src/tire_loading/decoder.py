@@ -37,7 +37,18 @@ def _unpack(gene) -> tuple[str, int, tuple | None]:
     if len(gene) >= 3:
         return gene[0], gene[1], (tuple(gene[2]) if gene[2] is not None else None)
     return gene[0], gene[1], None
-METHODS = ("A", "B", "C", "T", "TC", "T2")
+METHODS = ("A", "B", "C", "T", "TC", "T2", "T2K", "T2L", "T2A", "T2G", "T2H")
+TANGENT_METHODS = ("T", "TC", "T2", "T2K", "T2L", "T2A", "T2G", "T2H")
+SECOND_PASS_METHODS = ("T2", "T2K", "T2L", "T2A", "T2G", "T2H")
+# regla de elección entre las candidatas válidas (ver _choose):
+#   "fondo"     más al fondo, después más baja, después más pegada al lateral (x, z, y)
+#   "contactos" la que toca más cosas (paredes y ruedas); empates con la regla "fondo"
+#   "bajo"      dentro de la zona ya ocupada, la más baja; si hay que avanzar, lo menos posible
+#   "capas"     más baja, después más al fondo, después más pegada al lateral (z, x, y)
+#   "crecimiento" la que menos alarga la zona ocupada hacia la puerta; empates con "fondo"
+#   "hueco"     la que deja menos espacio libre alrededor (6 direcciones); empates con "fondo"
+RULES = {"T2K": "contactos", "T2L": "bajo", "T2A": "capas", "T2G": "crecimiento", "T2H": "hueco"}
+CONTACT_GAP = 1e-3  # distancia (m) por debajo de la cual se considera que dos objetos se tocan
 NO_LIMIT = -np.inf
 TOL = 1e-12  # tolerancia interna, mucho más estricta que EPS: el decodificador no admite holguras
 
@@ -332,8 +343,76 @@ def tangent_points(load: Load, ext: np.ndarray, axis: int, r: float, w: float,
     return P[_inside(P, ext, load.dims)]
 
 
+def count_contacts(load: Load, P: np.ndarray, ext: np.ndarray, axis: int, r: float, w: float,
+                   gap: float = CONTACT_GAP) -> np.ndarray:
+    """Para cada centro de P, número de objetos que toca la rueda: paredes, suelo, techo y ruedas.
+
+    Una pared se toca si la caja envolvente está a menos de `gap` de ella (un cilindro toca
+    las seis caras de su caja). Una rueda se toca si, agrandando la nueva `gap` en radio y
+    anchura, choca con ella (misma comprobación exacta que `collides`).
+    """
+    n = np.sum(P - ext <= gap, axis=1) + np.sum(P + ext >= load.dims - gap, axis=1)
+    if len(load) and len(P):
+        rg, wg = r + gap, w + 2 * gap
+        ci, qi, D = load._near_pairs(P, axis, rg, wg, (0, 1, 2))
+        if len(ci):
+            g = required_separation(2, axis, rg, wg, D, load.axes[qi], load.r[qi], load.w[qi])
+            touch = np.abs(D[:, 2]) < g - TOL
+            n = n + np.bincount(ci[touch], minlength=len(P))
+    return n
+
+
+def free_gap(load: Load, P: np.ndarray, d: int, sign: int, ext, axis: int, r: float, w: float) -> np.ndarray:
+    """Distancia libre desde cada candidato, en la dirección `sign`·d, hasta una pared o una rueda."""
+    t = (load.dims[d] - ext[d] - P[:, d]) if sign > 0 else (P[:, d] - ext[d])
+    t = t.copy()
+    if len(load) and len(P):
+        ci, qi, D = load._near_pairs(P, axis, r, w, tuple(k for k in range(3) if k != d))
+        ahead = sign * D[:, d] < 0                       # ruedas que hay en esa dirección
+        ci, qi, D = ci[ahead], qi[ahead], D[ahead]
+        if len(ci):
+            g = required_separation(d, axis, r, w, D, load.axes[qi], load.r[qi], load.w[qi])
+            blocking = g > NO_LIMIT
+            gap = np.maximum(np.abs(D[blocking, d]) - g[blocking], 0.0)
+            np.minimum.at(t, ci[blocking], gap)
+    return np.maximum(t, 0.0)
+
+
+def surrounding_gap(load: Load, P: np.ndarray, ext, axis: int, r: float, w: float) -> np.ndarray:
+    """Espacio libre alrededor de cada candidato: suma de las distancias libres en las seis
+    direcciones, cada una limitada al tamaño de la propia rueda en esa dirección (un hueco
+    mayor que la rueda ya es espacio abierto, no un hueco que se deja)."""
+    total = np.zeros(len(P))
+    for d in range(3):
+        for sign in (-1, 1):
+            total += np.minimum(free_gap(load, P, d, sign, ext, axis, r, w), 2 * ext[d])
+    return total
+
+
+def _choose(load: Load, P: np.ndarray, ext, axis, r, w, rule: str) -> np.ndarray:
+    """Índices de las candidatas ordenados de mejor a peor según la regla de elección."""
+    Q = np.round(P, 9)
+    if rule == "contactos":
+        n = count_contacts(load, P, ext, axis, r, w)
+        return np.lexsort((Q[:, 1], Q[:, 2], Q[:, 0], -n))
+    if rule == "bajo":
+        front = float(np.max(load.centers[:, 0] + load.ext[:, 0])) if len(load) else 0.0
+        growth = np.round(np.maximum(0.0, P[:, 0] + ext[0] - front), 9)
+        return np.lexsort((Q[:, 1], Q[:, 0], Q[:, 2], growth))
+    if rule == "capas":
+        return np.lexsort((Q[:, 1], Q[:, 0], Q[:, 2]))
+    if rule == "crecimiento":
+        front = float(np.max(load.centers[:, 0] + load.ext[:, 0])) if len(load) else 0.0
+        growth = np.round(np.maximum(0.0, P[:, 0] + ext[0] - front), 9)
+        return np.lexsort((Q[:, 1], Q[:, 2], Q[:, 0], growth))
+    if rule == "hueco":
+        h = np.round(surrounding_gap(load, P, ext, axis, r, w), 6)
+        return np.lexsort((Q[:, 1], Q[:, 2], Q[:, 0], h))
+    return _preference(P)
+
+
 def _place_EP(load: Load, tire, ext, axis, r, w, compact: bool, max_rounds: int = 20,
-              tangent: bool = False, holes: np.ndarray | None = None):
+              tangent: bool = False, holes: np.ndarray | None = None, rule: str = "fondo"):
     P = extreme_points(load, ext)
     if tangent:
         P = np.vstack([P, tangent_points(load, ext, axis, r, w, holes)])
@@ -355,7 +434,7 @@ def _place_EP(load: Load, tire, ext, axis, r, w, compact: bool, max_rounds: int 
                 moved += load.push(Q, d, ext, axis, r, w)
             P[idx] = Q
             active[idx] = moved > 1e-7
-    for k in _preference(P):
+    for k in _choose(load, P, ext, axis, r, w, rule):
         if _valid(load, Placement(tire, axis, tuple(float(v) for v in P[k]))):
             return P[k]
     return None
@@ -430,7 +509,7 @@ class Decoder:
             return self._decode_anchored(seq, holes)
         placements = self._decode_free(seq)
         centers = _centers_by_gene(seq, placements)
-        if self.method == "T2" and any(c is None for c in centers):
+        if self.method in SECOND_PASS_METHODS and any(c is None for c in centers):
             # segunda pasada: con lo colocado ya fijo, se aplica el mismo relleno que en los
             # movimientos de sacar y rellenar (tres orientaciones, pasadas hasta que no entra nada)
             fixed = tuple((c, a, ctr[1]) if ctr is not None else (c, a)
@@ -523,7 +602,8 @@ class Decoder:
         if self.method == "A":
             return _place_A(load, tire, ext, axis, r, w, self.grid_step)
         return _place_EP(load, tire, ext, axis, r, w, compact=(self.method in ("C", "TC")),
-                         tangent=(self.method in ("T", "TC", "T2")), holes=self._holes)
+                         tangent=(self.method in TANGENT_METHODS), holes=self._holes,
+                         rule=RULES.get(self.method, "fondo"))
 
     def _decode_free(self, seq: tuple) -> list[Placement]:
         """Decodificación normal (sin posiciones fijadas), con caché de prefijos."""
@@ -543,7 +623,8 @@ class Decoder:
                     c = _place_A(load, tire, ext, axis, r, w, self.grid_step)
                 else:
                     c = _place_EP(load, tire, ext, axis, r, w, compact=(self.method in ("C", "TC")),
-                                  tangent=(self.method in ("T", "TC", "T2")))
+                                  tangent=(self.method in TANGENT_METHODS),
+                                  rule=RULES.get(self.method, "fondo"))
                 if c is None:
                     if self.skip_failed:
                         failed.add((code, axis))

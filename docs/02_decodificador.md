@@ -218,3 +218,35 @@ Mismas 60 listas que en el apartado 3:
 | Ordenadas por volumen | 68,81 % | **69,90 %** | 29 / 1 / 0 | +0,98 | 2·10⁻⁶ | 128,3 → 137,7 | 0,57 s | 1,15 s |
 
 **Conclusión:** la segunda pasada **nunca empeora** (no puede: solo añade ruedas a la carga de T) y mejora en 52 de las 60 listas, con +0,6 a +1,0 puntos de mediana, de forma muy significativa. Cuesta más tiempo, pero solo se aplica una vez por ejecución, al construir la carga inicial. Así, la carga inicial y el relleno de los movimientos usan exactamente la misma lógica. Datos en `results/decoders_second_pass/`.
+
+## 11. Regla de elección de la posición (variantes T2K, T2L, T2A, T2G y T2H)
+
+Hasta aquí, entre las posiciones candidatas válidas (ya caídas por gravedad), el decodificador elige siempre la **más al fondo**, después la más baja y después la más pegada al lateral. Se probaron otras cinco reglas, todas sobre T2 (mismas candidatas, misma gravedad y misma segunda pasada); en todas, los empates se deshacen con la regla del fondo:
+
+- **T2K, número de contactos:** la posición en la que la rueda toca más objetos (paredes, suelo, techo y otras ruedas). Se considera que dos objetos se tocan si están a menos de 1 mm; para las ruedas se usa la misma comprobación exacta de colisión con la rueda nueva agrandada 1 mm.
+- **T2L, lo más bajo dentro de la zona ocupada:** si la rueda cabe sin alargar la zona ya ocupada del camión, la posición más baja; si no, la que menos la alarga.
+- **T2A, por capas:** la más baja, después la más al fondo, después la más pegada al lateral.
+- **T2G, menor crecimiento de la carga:** la que menos alarga la zona ocupada hacia la puerta.
+- **T2H, menor hueco alrededor:** la que deja menos espacio libre alrededor de la rueda, medido como la suma de las distancias libres en las seis direcciones hasta una pared u otra rueda (cada distancia limitada al tamaño de la propia rueda en esa dirección: un hueco mayor ya es espacio abierto).
+
+Las mismas 30 listas por escenario que en los apartados anteriores:
+
+| Regla | Listas aleatorias | Ordenadas por volumen | Tiempo por carga |
+|---|---|---|---|
+| **Fondo (T2)** | **61,78 %** | 69,90 % | 0,9–1,3 s |
+| Menor crecimiento (T2G) | 61,78 % (idéntica) | 69,90 % (idéntica) | 1,0–1,4 s |
+| Número de contactos (T2K) | 59,34 % | **70,05 %** | 1,1–1,5 s |
+| Lo más bajo en la zona ocupada (T2L) | 59,14 % | 69,90 % | 1,3–1,7 s |
+| Menor hueco alrededor (T2H) | 58,18 % | 69,44 % | 1,4–1,5 s |
+| Por capas (T2A) | 57,92 % | 69,81 % | 1,2–1,5 s |
+
+Con listas aleatorias, la regla del fondo es significativamente mejor que todas las demás salvo T2G (entre +1,7 y +3,3 puntos de mediana, mejor en 26–28 de 30 listas; Wilcoxon con Holm, p ≤ 2·10⁻⁴). Con listas ordenadas por volumen, todas quedan entre 69,4 % y 70,1 % y ninguna difiere significativamente de la regla del fondo.
+
+**Análisis:**
+
+- T2G da exactamente las mismas cargas que la regla del fondo: con la orientación fijada, la posición que menos alarga la carga es siempre la más al fondo (si no la alarga, el desempate elige la más al fondo; si la alarga, la alarga menos cuanto más al fondo esté).
+- Las reglas de «mejor ajuste» (contactos, hueco) eligen bien cada posición por separado, pero no tienen en cuenta el orden: con una lista aleatoria, una rueda pequeña puede ocupar un sitio muy encajado que habría aprovechado mejor una grande posterior. La regla del fondo llena el camión de forma ordenada y deja menos huecos inservibles. Cuando la lista ya viene bien ordenada, ese problema desaparece y todas las reglas acaban igual.
+- Llenar por capas deja muchas ruedas pequeñas en el suelo y obliga a colocar arriba las grandes, donde encajan peor.
+
+**Decisión:** se mantiene la regla del fondo. Es igual o mejor que las demás en los dos escenarios, es la más rápida y conserva una propiedad útil para las metaheurísticas: las últimas ruedas de la lista van cerca de la puerta, así que los cambios al final de la lista solo afectan a esa zona. Datos en `results/decoders_rule/`.
+
