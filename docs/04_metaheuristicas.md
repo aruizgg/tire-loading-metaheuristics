@@ -75,6 +75,16 @@ El tamaño del segmento no cambia el resultado: con segmentos más largos hay m�
 
 La hipótesis se confirma en parte: con *K* = 10 caben 86 perturbaciones por ejecución y el resultado mejora, pero poco (+0,4 puntos de media; p = 0,04 sin corregir, que deja de ser significativo al aplicar Holm sobre todas las configuraciones probadas). Muchos saltos pequeños siguen sin cambiar la estructura general de la carga. Hipótesis siguiente: combinar *K* = 10 con segmentos largos, ahora que hay muchas más perturbaciones.
 
+***K* = 10 con segmentos largos.** Mismas 20 semillas:
+
+| Configuración | Aprov. medio (%) | Desv. típ. | Máx | Mejor / peor que `base` | p | Mejor / peor que `busqueda_K10` | p | Perturbaciones por ejecución |
+|---|---|---|---|---|---|---|---|---|
+| `busqueda_K10` (zona de 5) | 63,24 | 2,45 | 67,53 | 9 / 2 | 0,04 | — | — | 86 |
+| `K10_segmento_k30` | 62,88 | 1,83 | 66,83 | 6 / 8 | 0,75 | 3 / 11 | 0,06 | 68 |
+| `K10_segmento_k60` | **63,96** | 1,37 | 67,17 | 15 / 4 | 0,006 | 12 / 7 | 0,11 | 72 |
+
+Sacar segmentos de 60 ruedas (un tercio de la carga) con *K* = 10 da la mejor configuración del ILS v2 hasta ahora: +1,1 puntos sobre `base`, significativo incluso con la corrección de Holm, y la menor dispersión. Con 30 ruedas no se gana nada; una posible explicación es que con 60 se vacía un tramo entero del camión y el relleno puede reorganizarlo, mientras que un hueco de 30 sigue condicionado por las ruedas que lo rodean. Sigue unos 2 puntos por debajo de la versión 1. Hipótesis siguiente: segmentos aún más largos (90 y 120) para encontrar el punto óptimo antes de que la perturbación equivalga a empezar de cero.
+
 **Conclusión:** la localidad es buena para afinar una carga, pero el ILS necesita también algún mecanismo que cambie su estructura global. La versión 1 tenía lo segundo y le faltaba lo primero; la versión 2, al revés.
 
 ### Ajuste de parámetros
