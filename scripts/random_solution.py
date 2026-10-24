@@ -112,7 +112,7 @@ def main():
     if not is_feasible(placed, inst.truck):
         sys.exit("ERROR: la solución generada no es factible (revisar geometry.py)")
 
-    out = args.out or ROOT / "results" / f"{args.mode}_seed{args.seed}.json"
+    out = args.out or ROOT / "results" / "visor" / f"{args.mode}_seed{args.seed}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     save_solution(out, f"{args.mode}-seed{args.seed}", placed)
 

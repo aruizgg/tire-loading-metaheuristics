@@ -18,13 +18,17 @@ src/tire_loading/
     geometry.py                 Orientations, containment and exact non-overlap test
     io_json.py                  Export/import of solutions in the required JSON format
     decoder.py                  Decoder: tire sequence -> feasible load (extreme points + tangents)
+    moves.py                    Common moves (swap, insertion, orientation change) and random neighbours
     framework.py                Common framework: evaluation budget, best solution, run records
     random_search.py            Random search baseline (minimal example of the framework)
+    ils.py                      Iterated Local Search
 scripts/make_test_json.py       Test file to check origin and orientations in the viewer
 scripts/random_solution.py      Random feasible solutions to validate the geometry in the viewer
+scripts/run_one.py              Single run of an algorithm (results/<algorithm>/pruebas/)
 scripts/tune.py                 Parameter tuning runs (tuning seeds 100-119, stagnation stopping)
 tests/                          Unit tests (pytest)
-results/                        Output JSON files and experiment results
+results/<algorithm>/            Results per algorithm: pruebas/ (single runs), ajuste/ (tuning), comparacion/ (final runs)
+results/visor/                  Geometry checks for the viewer
 ```
 
 See **[docs/herramientas.md](docs/herramientas.md)** for usage examples of every script and module.

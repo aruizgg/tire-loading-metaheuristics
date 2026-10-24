@@ -1,4 +1,4 @@
-"""Generates results/test_orientation.json to check, with the visualization software,
+"""Generates results/visor/test_orientation.json to check, with the visualization software,
 where the origin is and how each orientation value is drawn.
 
 Expected picture (if origin = floor corner and our orientation mapping is right):
@@ -30,7 +30,8 @@ def main():
     p_side = corner_placement(r12, 1, 5.0)
     placements = [p_flat, p_end, p_side]
     assert is_feasible(placements, inst.truck)
-    out = ROOT / "results" / "test_orientation.json"
+    out = ROOT / "results" / "visor" / "test_orientation.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     save_solution(out, "orientation-test", placements)
     print(f"Written {out}")
 

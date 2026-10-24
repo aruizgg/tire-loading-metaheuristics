@@ -28,8 +28,12 @@ Son los cambios elementales que se pueden hacer a una lista. Las tres metaheurí
 | **Cambio de orientación** | Cambia la orientación de una rueda por una de las otras dos. |
 
 - Cada vecino se obtiene eligiendo uno de los tres movimientos **con la misma probabilidad (un tercio)**, aplicado en **cualquier posición** de la lista al azar.
-- Cada cambio implica **al menos una rueda cargada**: un cambio solo entre ruedas que se han quedado fuera no altera la carga y gastaría una evaluación en balde.
-- No se generan cambios que dejen la lista igual (por ejemplo, intercambiar dos ruedas del mismo tipo y orientación).
+- **Solo se generan cambios que pueden alterar la carga**, porque los demás gastarían una evaluación en balde. Se descartan:
+  - los que dejan la lista igual (por ejemplo, intercambiar dos ruedas del mismo tipo y orientación);
+  - los que solo afectan a un tramo de ruedas que se han quedado fuera seguidas, sin ninguna cargada en medio, y no meten en él ninguna rueda (tipo y orientación) que no estuviera ya. Todas las ruedas de ese tramo se intentaron colocar con la misma carga y no cupieron, así que vuelven a no caber y la carga final es la misma.
+- No basta con exigir que el cambio toque una rueda cargada. Intercambiar dos ruedas que se han quedado fuera con alguna cargada en medio adelanta una de ellas, que puede caber antes, y cambiar la orientación de una rueda que se ha quedado fuera puede hacer que quepa. En listas aleatorias, esa regla descartaría alrededor del 17 % de las inserciones y de los cambios de orientación, que sí pueden alterar la carga.
+- Si el cambio sorteado no puede alterar la carga, se vuelven a sortear las posiciones sin cambiar de movimiento, para que cada uno siga teniendo probabilidad un tercio.
+- Código: `src/tire_loading/moves.py`. Los tests comprueban, decodificando, que los cambios descartados dan exactamente la misma carga.
 
 **Intensidad de un movimiento.** Por la propiedad del decodificador (`02_decodificador.md`, apartado 4), un cambio en la posición *i* solo recoloca las ruedas posteriores. Los movimientos al principio de la lista reorganizan casi todo el camión y los del final son retoques. Se permite cualquier posición porque la búsqueda debe poder corregir las peores decisiones de una lista aleatoria, que suelen estar al principio, y porque la búsqueda se regula sola: al principio muchos cambios grandes mejoran y se aceptan, y más adelante solo siguen mejorando los retoques.
 
@@ -84,6 +88,15 @@ Se descartaron otras dos perturbaciones habituales:
 
 **Aceptación: mejor o igual.** Es el criterio estándar del ILS. Aceptar los empates permite moverse entre soluciones distintas con el mismo aprovechamiento, que son frecuentes porque muchos cambios no alteran qué ruedas entran.
 
+### Implementación
+
+Código en `src/tire_loading/ils.py`, con dos parámetros: `max_fails` (*K*) y `segment` (ruedas del tramo de la perturbación). Detalles que fija la implementación:
+
+- **Tramo al final de la lista.** Si la rueda elegida para empezar el tramo está entre las últimas, el tramo se desplaza para que termine en la última rueda y tenga siempre la longitud fijada. La última rueda de la lista suele estar cargada, y un tramo recortado a una o dos ruedas apenas cambiaría nada.
+- **Perturbaciones inútiles.** Si el barajado no puede alterar la carga (mismo criterio que los movimientos, por ejemplo si solo reordena ruedas iguales), se repite.
+- **Empates.** En la búsqueda local, un vecino igual de bueno no se acepta y cuenta como fallo; los empates solo se aceptan entre óptimos locales.
+- **Registro.** En `stats` de cada ejecución se guardan las búsquedas locales, las perturbaciones, los óptimos aceptados por mejora (`aceptadas_mejor`) o por empate (`aceptadas_igual`) y los rechazados, las mejoras de la búsqueda local por tipo de movimiento y las evaluaciones gastadas en la solución inicial, en las perturbaciones y en la búsqueda local.
+
 ---
 
 ## 3. Ajuste de parámetros
@@ -95,4 +108,4 @@ Procedimiento común a las tres metaheurísticas:
 - Cada configuración se compara con la de referencia de forma pareada (mediana de las diferencias y test de Wilcoxon, con corrección de Holm cuando hay varias comparaciones).
 - Se anota aquí cada configuración probada, para que el esfuerzo de ajuste sea comparable entre algoritmos.
 
-Los datos se guardan en `results/tuning/<algoritmo>/` y se generan con `python scripts/tune.py run <algoritmo> <nombre> --set parámetro=valor`.
+Los datos se guardan en `results/<algoritmo>/ajuste/` (ver `herramientas.md`) y se generan con `python scripts/tune.py run <algoritmo> <nombre> --set parámetro=valor`.

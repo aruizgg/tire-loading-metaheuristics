@@ -10,7 +10,7 @@ Todos los comandos se lanzan desde la raíz del repositorio, con el entorno virt
 
 ### `scripts/make_test_json.py`: comprobar origen y orientaciones
 
-Genera `results/test_orientation.json` con tres ruedas R12, una en cada orientación, colocadas en posiciones conocidas.
+Genera `results/visor/test_orientation.json` con tres ruedas R12, una en cada orientación, colocadas en posiciones conocidas.
 
 ```
 python scripts/make_test_json.py
@@ -33,18 +33,38 @@ python scripts/random_solution.py --seed 7 --mode touching --n 80
 | `--n` | 60 | Número máximo de ruedas a colocar |
 | `--mode` | `random` | `random`: posiciones al azar. `touching`: cada rueda se pega a otra o a una pared (prueba los casos límite) |
 | `--max-attempts` | 20000 | Intentos máximos antes de parar |
-| `--out` | `results/<modo>_seed<semilla>.json` | Fichero de salida |
+| `--out` | `results/visor/<modo>_seed<semilla>.json` | Fichero de salida |
 
 **Para qué sirve:** validar en el visor la geometría (contención, no solapamiento, orientaciones y formato JSON). **No es un algoritmo de optimización:** las ruedas flotan y el aprovechamiento ronda el 15 %.
 
+### `scripts/run_one.py`: una ejecución suelta
+
+Ejecuta un algoritmo con una semilla y el criterio de parada común, muestra el progreso cada 100 evaluaciones y guarda el resultado en `results/<algoritmo>/pruebas/`.
+
+```
+python scripts/run_one.py ils --seed 100                                   # parámetros por defecto
+python scripts/run_one.py ils --seed 100 --set max_fails=25 segment=20     # cambiando parámetros
+python scripts/run_one.py ils --seed 100 --patience 50                     # parada más corta, para probar
+```
+
+| Opción | Por defecto | Significado |
+|---|---|---|
+| `--seed` | — | Semilla (obligatoria) |
+| `--set` | — | Parámetros del algoritmo, como `nombre=valor` |
+| `--patience` | 500 | X: evaluaciones seguidas sin mejora para parar |
+| `--folder` | `pruebas` | Subcarpeta de `results/<algoritmo>/` |
+| `--progress` | 100 | Mostrar el progreso cada N evaluaciones (0: nunca) |
+
+**Para qué sirve:** ver cómo se comporta una configuración antes de lanzar el ajuste con 20 semillas. Los algoritmos disponibles son los registrados en `scripts/tune.py`.
+
 ### `scripts/tune.py`: ajuste de parámetros
 
-Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–119) y el criterio de parada común (500 evaluaciones seguidas sin mejora, con tope de 5 000), y guarda los resultados en `results/tuning/<algoritmo>/<nombre>.csv` y la mejor carga en `<nombre>_best.json`. **Ojo con los nombres**: Windows no distingue mayúsculas de minúsculas, así que `K10` y `k10` serían el mismo archivo.
+Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–119) y el criterio de parada común (500 evaluaciones seguidas sin mejora, con tope de 5 000), y guarda los resultados en `results/<algoritmo>/ajuste/<algoritmo>_<nombre>.csv` y la mejor carga de las 20 semillas, para el visor, en `<algoritmo>_<nombre>_mejor_semilla<s>_visor.json`. **Ojo con los nombres**: Windows no distingue mayúsculas de minúsculas, así que `K10` y `k10` serían el mismo archivo.
 
 ```
 python scripts/tune.py run random base                             # parámetros por defecto
-python scripts/tune.py run ils k25 --set max_fails=25              # cambiando un parámetro (cuando el ILS esté registrado)
-python scripts/tune.py summary ils --ref base                      # tabla comparativa (y summary.md)
+python scripts/tune.py run ils k25 --set max_fails=25              # cambiando un parámetro
+python scripts/tune.py summary ils --ref base                      # tabla comparativa (y <algoritmo>_ajuste_resumen.md)
 ```
 
 | Opción | Por defecto | Significado |
@@ -54,7 +74,29 @@ python scripts/tune.py summary ils --ref base                      # tabla compa
 | `--patience` | 500 | X: evaluaciones seguidas sin mejora para parar |
 | `--workers` | 2 | Procesos en paralelo |
 
-Cada ejecución tarda del orden de 15–35 minutos, así que conviene usar tantos procesos como núcleos tenga el ordenador (`--workers`); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Para añadir un algoritmo (ILS, SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
+Cada ejecución tarda del orden de 15–35 minutos, así que conviene usar tantos procesos como núcleos tenga el ordenador (`--workers`); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
+
+---
+
+## Carpeta `results/`
+
+Una carpeta por algoritmo (`ils`, `sa`, `vnd`, `random`) y, dentro, una por tipo de prueba. El nombre de cada fichero dice a qué resultado pertenece: algoritmo, parámetros (`K` = `max_fails`, `tramo` = `segment`), criterio de parada (`X`) y semilla.
+
+```
+results/
+  <algoritmo>/
+    pruebas/       ejecuciones sueltas (run_one.py)
+                     ils_K50_tramo10_X500_semilla100.json         registro completo
+                     ils_K50_tramo10_X500_semilla100_visor.json   mejor carga, para el visor
+    ajuste/        ajuste de parámetros (tune.py)
+                     ils_base.csv                                 una fila por semilla
+                     ils_base_mejor_semilla107_visor.json         mejor carga de la configuración
+                     ils_ajuste_resumen.md                        tabla comparativa
+    comparacion/   ejecuciones de la comparación final (semillas 0-29)
+  visor/           comprobaciones de la geometría en el visor (make_test_json.py, random_solution.py)
+```
+
+Los ficheros `_visor.json` tienen el formato del enunciado y se abren directamente en el visor. El registro completo (`rec.save`) incluye además los datos del apartado 10, los parámetros, los contadores del algoritmo, la curva de convergencia y la mejor lista de ruedas, con la que se puede reproducir la carga exacta.
 
 ---
 
@@ -67,8 +109,10 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 | `instance.py` | `load_instance()` lee `data/tires.json` y devuelve el camión y los 12 tipos (`width`, `diameter`, `radius`, `volume`, `units`). `type_by_code("R7")` busca un tipo por su código. |
 | `geometry.py` | `Placement(tire, axis, center)` es una rueda colocada (`axis`: 0 = X, 1 = Y, 2 = Z). `half_extents()` devuelve las semiextensiones, `inside_truck()` comprueba la contención (R3), `overlap()` el no solapamiento exacto (R4) e `is_feasible()` la solución completa. `empty_volume()` y `utilization()` calculan la función objetivo. |
 | `decoder.py` | `decode(instancia, secuencia)` convierte una lista de pares `(código, eje)` en una carga factible y apoyada (puntos extremos + tangentes, gravedad, regla del fondo, una sola pasada; ver `02_decodificador.md`). `Decoder(instancia)` hace lo mismo con `.decode(secuencia)`, pero reutiliza el principio de listas ya decodificadas: mismo resultado y más rápido cuando se decodifican listas parecidas (es el que usa el `Evaluator`). `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `placed_flags(secuencia, carga)` indica qué ruedas de la lista se cargaron. `support_gap()` comprueba que ninguna rueda flote. |
+| `moves.py` | Movimientos comunes a las tres metaheurísticas (`04_metaheuristicas.md`). `random_neighbor(lista, cargadas, rng)` devuelve un vecino al azar y el movimiento que lo genera (`Move(kind, i, j)`): intercambio, inserción o cambio de orientación con probabilidad 1/3, o el que se indique con `kind="swap"`, `"insert"` u `"orient"`. Descarta los cambios que seguro no alteran la carga (`is_neutral`). `cargadas` sale de `placed_flags(lista, carga)`. También `swap`, `insert`, `reorient` y `apply_move` para aplicar un movimiento concreto. |
 | `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, patience=500, max_evaluations=5000)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `StopSearch` cuando pasan `patience` evaluaciones seguidas sin mejora (o al llegar al tope) y guarda la mejor solución (`best`), la evaluación y el tiempo en que se encontró (`last_improvement`, `time_to_best`) y la curva de convergencia (`history`: evaluación, aprovechamiento y segundos de cada mejora). `run_algorithm(nombre, algoritmo, instancia, seed, patience=500, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
 | `random_search.py` | Búsqueda aleatoria: ejemplo mínimo de algoritmo para el marco y línea base de comparación. |
+| `ils.py` | Iterated Local Search (`04_metaheuristicas.md`, apartado 2): `ils(ev, rng, max_fails=50, segment=10)`, con `max_fails` = *K* (vecinos seguidos sin mejora con los que termina la búsqueda local) y `segment` = ruedas del tramo que baraja la perturbación. Las piezas se pueden usar por separado: `local_search` y `perturb`. Registrado en `scripts/tune.py` como `ils`. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 
 **Ejemplo:**

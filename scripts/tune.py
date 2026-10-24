@@ -4,12 +4,15 @@ Las semillas de ajuste (100-119 por defecto) son distintas de las de la comparac
 (0-29), para no adaptar los algoritmos a las ejecuciones con las que se van a comparar.
 
 Uso:
-  # ejecutar una configuración (se guarda en results/tuning/<algoritmo>/<nombre>.csv)
+  # ejecutar una configuración (se guarda en results/<algoritmo>/ajuste/<algoritmo>_<nombre>.csv)
   python scripts/tune.py run sa base
   python scripts/tune.py run sa t50 --set t0=50
   python scripts/tune.py run random base
+  python scripts/tune.py run ils base
+  python scripts/tune.py run ils k25 --set max_fails=25
 
-  # la mejor carga de cada configuración queda en results/tuning/<algoritmo>/<nombre>_best.json
+  # la mejor carga de cada configuración, para el visor, queda en
+  # results/<algoritmo>/ajuste/<algoritmo>_<nombre>_mejor_semilla<s>_visor.json
 
   # tabla con todas las configuraciones probadas de un algoritmo
   python scripts/tune.py summary sa
@@ -32,16 +35,23 @@ sys.path.insert(0, str(ROOT / "src"))
 import numpy as np  # noqa: E402
 
 from tire_loading.framework import DEFAULT_PATIENCE, run_algorithm  # noqa: E402
+from tire_loading.ils import ils  # noqa: E402
 from tire_loading.instance import load_instance  # noqa: E402
 from tire_loading.io_json import to_dict  # noqa: E402
 from tire_loading.random_search import random_search  # noqa: E402
 
 ALGORITHMS = {
     "random": random_search,
+    "ils": ils,
 }
 TUNING_SEEDS = list(range(100, 120))   # 20 semillas de ajuste
 MAX_EVALUATIONS = 5000   # tope de seguridad común
-OUT = ROOT / "results" / "tuning"
+RESULTS = ROOT / "results"
+
+
+def tuning_dir(algorithm: str) -> Path:
+    """Carpeta de los resultados del ajuste de un algoritmo: results/<algoritmo>/ajuste/."""
+    return RESULTS / algorithm / "ajuste"
 
 
 def parse_value(v: str):
@@ -65,18 +75,19 @@ def run_one(job):
     row["params"] = json.dumps(full_params(algo, params), sort_keys=True)
     row["history"] = json.dumps(rec.history)
     row["best_sequence"] = json.dumps(rec.best_sequence)
-    return row, to_dict(f"{algo}-seed{seed}", rec.best_placements)
+    return row, to_dict(f"{algo} semilla {seed}", rec.best_placements)
 
 
 def cmd_run(args):
     params = dict(kv.split("=", 1) for kv in args.set)
     params = {k: parse_value(v) for k, v in params.items()}
-    out = OUT / args.algorithm
+    out = tuning_dir(args.algorithm)
     out.mkdir(parents=True, exist_ok=True)
+    prefix = f"{args.algorithm}_{args.name}"          # p. ej. ils_base
 
-    # Cada semilla terminada se guarda al momento en <nombre>.partial.jsonl. Si el proceso
+    # Cada semilla terminada se guarda al momento en <algoritmo>_<nombre>.partial.jsonl. Si el proceso
     # se corta, al relanzar el mismo comando se reutilizan las semillas ya hechas.
-    partial = out / f"{args.name}.partial.jsonl"
+    partial = out / f"{prefix}.partial.jsonl"
     signature = json.dumps({"params": full_params(args.algorithm, params), "patience": args.patience}, sort_keys=True)
     done_by_seed = {}
     if partial.exists():
@@ -102,8 +113,11 @@ def cmd_run(args):
     results = [done_by_seed[s] for s in args.seeds]
     rows = [r for r, _ in results]
     k = max(range(len(rows)), key=lambda i: rows[i]["utilization"])   # mejor carga, para el visor
-    (out / f"{args.name}_best.json").write_text(json.dumps(results[k][1], indent=2), encoding="utf-8")
-    path = out / f"{args.name}.csv"
+    for old in out.glob(f"{prefix}_mejor_semilla*_visor.json"):   # de una ejecución anterior de esta configuración
+        old.unlink()
+    best_path = out / f"{prefix}_mejor_semilla{rows[k]['seed']}_visor.json"
+    best_path.write_text(json.dumps(results[k][1], indent=2), encoding="utf-8")
+    path = out / f"{prefix}.csv"
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
@@ -123,8 +137,9 @@ def load_config(path):
 
 def cmd_summary(args):
     from scipy import stats
-    folder = OUT / args.algorithm
-    configs = {p.stem: load_config(p) for p in sorted(folder.glob("*.csv"))}
+    folder = tuning_dir(args.algorithm)
+    n = len(args.algorithm) + 1                        # quita el prefijo <algoritmo>_ del nombre
+    configs = {p.stem[n:]: load_config(p) for p in sorted(folder.glob(f"{args.algorithm}_*.csv"))}
     if not configs:
         sys.exit(f"No hay configuraciones en {folder}")
     ref = configs.get(args.ref) if args.ref else None
@@ -149,7 +164,7 @@ def cmd_summary(args):
                 line += f" {np.median(a - b):+.2f} | {p:.2g} |"
         lines.append(line)
     text = "\n".join(lines)
-    (folder / "summary.md").write_text(f"# Ajuste: {args.algorithm}\n\nParada: X evaluaciones seguidas sin mejora (columna patience del CSV); tope de seguridad {MAX_EVALUATIONS}.\n\n{text}\n", encoding="utf-8")
+    (folder / f"{args.algorithm}_ajuste_resumen.md").write_text(f"# Ajuste: {args.algorithm}\n\nParada: X evaluaciones seguidas sin mejora (columna patience del CSV); tope de seguridad {MAX_EVALUATIONS}.\n\n{text}\n", encoding="utf-8")
     print(text)
 
 
