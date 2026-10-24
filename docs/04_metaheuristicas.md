@@ -109,3 +109,19 @@ Procedimiento común a las tres metaheurísticas:
 - Se anota aquí cada configuración probada, para que el esfuerzo de ajuste sea comparable entre algoritmos.
 
 Los datos se guardan en `results/<algoritmo>/ajuste/` (ver `herramientas.md`) y se generan con `python scripts/tune.py run <algoritmo> <nombre> --set parámetro=valor`.
+
+### ILS
+
+Criterio de elección: una variante solo sustituye a la configuración de referencia si es significativamente mejor (Wilcoxon pareado, α = 0,05, con corrección de Holm por el número de variantes de la ronda).
+
+**Ronda 1: *K*** (tramo de 10 ruedas, semillas 100–119).
+
+| Configuración | *K* | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Perturbaciones (media) | Δ mediana vs base (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | 50 | 67,09 | 1,24 | 67,01 | 1,16 | 64,80 | 69,17 | 1 800 | 18,9 | — | — | — |
+| k25 | 25 | 67,15 | 1,40 | 67,15 | 1,68 | 64,00 | 69,76 | 1 609 | 36,0 | +0,13 | 0,70 | 0,70 |
+| k100 | 100 | 66,80 | 1,16 | 66,75 | 1,44 | 64,22 | 68,71 | 1 408 | 5,8 | −0,47 | 0,19 | 0,38 |
+
+Ninguna variante es significativamente distinta de la referencia, así que se mantiene *K* = 50, que además es la más regular. *K* = 25 hace el doble de perturbaciones, pero muchas más acaban rechazadas o en empate, y no mejora el resultado. Con *K* = 100 caben muy pocas perturbaciones antes de la parada (unas 6 por ejecución) y queda por debajo en 13 de las 20 semillas, aunque la diferencia no es significativa.
+
+**Ronda 2: largo del tramo** (*K* = 50): 5, 20 y 30 ruedas, frente a la referencia de 10. En curso.
