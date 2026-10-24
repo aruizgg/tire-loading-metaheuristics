@@ -64,6 +64,7 @@ Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–119
 ```
 python scripts/tune.py run random base                             # parámetros por defecto
 python scripts/tune.py run ils k25 --set max_fails=25              # cambiando un parámetro
+python scripts/tune.py runmany ils --config tramo5 segment=5 --config tramo20 segment=20 --workers 10   # varias a la vez
 python scripts/tune.py summary ils --ref base                      # tabla comparativa (y <algoritmo>_ajuste_resumen.md)
 ```
 
@@ -73,8 +74,9 @@ python scripts/tune.py summary ils --ref base                      # tabla compa
 | `--seeds` | 100 … 119 | Semillas |
 | `--patience` | 500 | X: evaluaciones seguidas sin mejora para parar |
 | `--workers` | 2 | Procesos en paralelo |
+| `--config` (solo `runmany`) | — | Nombre de una configuración seguido de sus parámetros; se repite por cada configuración |
 
-Cada ejecución tarda del orden de 15–35 minutos, así que conviene usar tantos procesos como núcleos tenga el ordenador (`--workers`); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
+Cada ejecución tarda del orden de 15–35 minutos con un solo proceso (unos 40 de media con 10 en paralelo, porque se reparten el procesador), así que conviene usar tantos procesos como núcleos tenga el ordenador (`--workers`); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<algoritmo>_<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Con `runmany`, varias configuraciones comparten los mismos procesos, así que no quedan procesadores parados mientras terminan las últimas semillas de cada una; los resultados son idénticos a lanzarlas por separado. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
 
 ---
 

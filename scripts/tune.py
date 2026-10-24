@@ -1,4 +1,4 @@
-"""Ajuste de parámetros: ejecuta una configuración de un algoritmo con las semillas de ajuste.
+"""Ajuste de parámetros: ejecuta configuraciones de un algoritmo con las semillas de ajuste.
 
 Las semillas de ajuste (100-119 por defecto) son distintas de las de la comparación final
 (0-29), para no adaptar los algoritmos a las ejecuciones con las que se van a comparar.
@@ -10,6 +10,10 @@ Uso:
   python scripts/tune.py run random base
   python scripts/tune.py run ils base
   python scripts/tune.py run ils k25 --set max_fails=25
+
+  # varias configuraciones a la vez, compartiendo los procesos (no quedan procesadores
+  # parados mientras terminan las últimas semillas de una configuración)
+  python scripts/tune.py runmany ils --config tramo5 segment=5 --config tramo20 segment=20 --workers 10
 
   # la mejor carga de cada configuración, para el visor, queda en
   # results/<algoritmo>/ajuste/<algoritmo>_<nombre>_mejor_semilla<s>_visor.json
@@ -61,6 +65,11 @@ def parse_value(v: str):
         return v
 
 
+def parse_params(pairs) -> dict:
+    """['max_fails=25', 'segment=20'] -> {'max_fails': 25, 'segment': 20}"""
+    return {k: parse_value(v) for k, v in (kv.split("=", 1) for kv in pairs)}
+
+
 def full_params(algo, params):
     """Parámetros explícitos más los valores por defecto del algoritmo."""
     sig = inspect.signature(ALGORITHMS[algo])
@@ -78,56 +87,109 @@ def run_one(job):
     return row, to_dict(f"{algo} semilla {seed}", rec.best_placements)
 
 
-def cmd_run(args):
-    params = dict(kv.split("=", 1) for kv in args.set)
-    params = {k: parse_value(v) for k, v in params.items()}
-    out = tuning_dir(args.algorithm)
-    out.mkdir(parents=True, exist_ok=True)
-    prefix = f"{args.algorithm}_{args.name}"          # p. ej. ils_base
+class Config:
+    """Una configuración en ejecución: sus semillas terminadas y su fichero parcial.
 
-    # Cada semilla terminada se guarda al momento en <algoritmo>_<nombre>.partial.jsonl. Si el proceso
-    # se corta, al relanzar el mismo comando se reutilizan las semillas ya hechas.
-    partial = out / f"{prefix}.partial.jsonl"
-    signature = json.dumps({"params": full_params(args.algorithm, params), "patience": args.patience}, sort_keys=True)
-    done_by_seed = {}
-    if partial.exists():
-        for line in partial.read_text(encoding="utf-8").splitlines():
-            rec = json.loads(line)
-            if rec["signature"] == signature:
-                done_by_seed[rec["row"]["seed"]] = (rec["row"], rec["solution"])
-        if done_by_seed:
-            print(f"  Se reutilizan {len(done_by_seed)} semillas ya terminadas de {partial.name}", flush=True)
+    Cada semilla terminada se guarda al momento en <algoritmo>_<nombre>.partial.jsonl. Si el
+    proceso se corta, al relanzar el mismo comando se reutilizan las semillas ya hechas.
+    """
 
-    jobs = [(args.algorithm, s, args.patience, params) for s in args.seeds if s not in done_by_seed]
+    def __init__(self, algorithm: str, name: str, params: dict, patience: int):
+        self.algorithm, self.name, self.params, self.patience = algorithm, name, params, patience
+        self.out = tuning_dir(algorithm)
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.prefix = f"{algorithm}_{name}"                    # p. ej. ils_base
+        self.partial = self.out / f"{self.prefix}.partial.jsonl"
+        self.signature = json.dumps({"params": full_params(algorithm, params), "patience": patience}, sort_keys=True)
+        self.done = {}                                         # semilla -> (fila, solución para el visor)
+        if self.partial.exists():
+            for line in self.partial.read_text(encoding="utf-8").splitlines():
+                rec = json.loads(line)
+                if rec["signature"] == self.signature:
+                    self.done[rec["row"]["seed"]] = (rec["row"], rec["solution"])
+            if self.done:
+                print(f"  Se reutilizan {len(self.done)} semillas ya terminadas de {self.partial.name}", flush=True)
+        self._fp = None
+
+    def add(self, row: dict, solution: dict) -> None:
+        self.done[row["seed"]] = (row, solution)
+        if self._fp is None:
+            self._fp = open(self.partial, "a", encoding="utf-8")
+        self._fp.write(json.dumps({"signature": self.signature, "row": row, "solution": solution}) + "\n")
+        self._fp.flush()
+
+    def close(self) -> None:
+        if self._fp is not None:
+            self._fp.close()
+            self._fp = None
+
+    def finish(self, seeds: list[int]) -> None:
+        """Escribe el CSV y la mejor carga, y borra el fichero parcial."""
+        self.close()
+        results = [self.done[s] for s in seeds]
+        rows = [r for r, _ in results]
+        k = max(range(len(rows)), key=lambda i: rows[i]["utilization"])   # mejor carga, para el visor
+        for old in self.out.glob(f"{self.prefix}_mejor_semilla*_visor.json"):   # de una ejecución anterior
+            old.unlink()
+        best_path = self.out / f"{self.prefix}_mejor_semilla{rows[k]['seed']}_visor.json"
+        best_path.write_text(json.dumps(results[k][1], indent=2), encoding="utf-8")
+        path = self.out / f"{self.prefix}.csv"
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+            w.writeheader()
+            w.writerows(rows)
+        if self.partial.exists():
+            self.partial.unlink()                              # ya está todo en el CSV
+        u = np.array([100 * r["utilization"] for r in rows])
+        print(f"{self.algorithm}/{self.name} {self.params}: media {u.mean():.2f} %, desv. {u.std(ddof=1):.2f}, "
+              f"mín {u.min():.2f}, máx {u.max():.2f}, evaluaciones {np.mean([r['evaluations'] for r in rows]):.0f}, "
+              f"hasta la mejor {np.mean([r['time_to_best_s'] for r in rows]):.0f} s, tiempo medio {np.mean([r['time_s'] for r in rows]):.0f} s "
+              f"-> {path.relative_to(ROOT)}", flush=True)
+
+
+def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int], patience: int, workers: int) -> None:
+    """Ejecuta varias configuraciones con las mismas semillas, compartiendo los procesos.
+
+    Las ejecuciones se reparten por semilla (todas las configuraciones de la semilla 100,
+    después las de la 101...), así que las configuraciones avanzan a la par. Cada ejecución
+    depende solo de su semilla y sus parámetros: el resultado es el mismo que lanzándolas
+    por separado.
+    """
+    state = {name: Config(algorithm, name, params, patience) for name, params in configs}
+    for cfg in state.values():
+        if all(s in cfg.done for s in seeds):
+            cfg.finish(seeds)
+    jobs = [(name, (algorithm, s, patience, cfg.params))
+            for s in seeds for name, cfg in state.items() if s not in cfg.done]
     t0 = time.perf_counter()
-    with ProcessPoolExecutor(max_workers=args.workers) as ex, open(partial, "a", encoding="utf-8") as fp:
-        futures = [ex.submit(run_one, job) for job in jobs]
-        for done, fut in enumerate(as_completed(futures), start=len(done_by_seed) + 1):
-            row, solution = fut.result()
-            done_by_seed[row["seed"]] = (row, solution)
-            fp.write(json.dumps({"signature": signature, "row": row, "solution": solution}) + "\n")
-            fp.flush()
-            print(f"  [{done}/{len(args.seeds)}] semilla {row['seed']}: {100 * row['utilization']:.2f} %, "
-                  f"{row['evaluations']} evaluaciones, {row['time_s']:.0f} s "
-                  f"(transcurrido {time.perf_counter() - t0:.0f} s)", flush=True)
-    results = [done_by_seed[s] for s in args.seeds]
-    rows = [r for r, _ in results]
-    k = max(range(len(rows)), key=lambda i: rows[i]["utilization"])   # mejor carga, para el visor
-    for old in out.glob(f"{prefix}_mejor_semilla*_visor.json"):   # de una ejecución anterior de esta configuración
-        old.unlink()
-    best_path = out / f"{prefix}_mejor_semilla{rows[k]['seed']}_visor.json"
-    best_path.write_text(json.dumps(results[k][1], indent=2), encoding="utf-8")
-    path = out / f"{prefix}.csv"
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        w.writeheader()
-        w.writerows(rows)
-    partial.unlink()                                  # ya está todo en el CSV
-    u = np.array([100 * r["utilization"] for r in rows])
-    print(f"{args.algorithm}/{args.name} {params}: media {u.mean():.2f} %, desv. {u.std(ddof=1):.2f}, "
-          f"mín {u.min():.2f}, máx {u.max():.2f}, evaluaciones {np.mean([r['evaluations'] for r in rows]):.0f}, "
-          f"hasta la mejor {np.mean([r['time_to_best_s'] for r in rows]):.0f} s, tiempo medio {np.mean([r['time_s'] for r in rows]):.0f} s "
-          f"-> {path.relative_to(ROOT)}")
+    try:
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            futures = {ex.submit(run_one, job): name for name, job in jobs}
+            for fut in as_completed(futures):
+                cfg = state[futures[fut]]
+                row, solution = fut.result()
+                cfg.add(row, solution)
+                label = f"{cfg.name} " if len(state) > 1 else ""
+                print(f"  [{label}{len(cfg.done)}/{len(seeds)}] semilla {row['seed']}: {100 * row['utilization']:.2f} %, "
+                      f"{row['evaluations']} evaluaciones, {row['time_s']:.0f} s "
+                      f"(transcurrido {time.perf_counter() - t0:.0f} s)", flush=True)
+                if all(s in cfg.done for s in seeds):
+                    cfg.finish(seeds)
+    finally:
+        for cfg in state.values():
+            cfg.close()
+
+
+def cmd_run(args):
+    run_configs(args.algorithm, [(args.name, parse_params(args.set))], args.seeds, args.patience, args.workers)
+
+
+def cmd_runmany(args):
+    configs = [(c[0], parse_params(c[1:])) for c in args.config]
+    names = [name.lower() for name, _ in configs]           # Windows no distingue mayúsculas en los ficheros
+    if len(set(names)) != len(names):
+        sys.exit("Hay configuraciones con el mismo nombre")
+    run_configs(args.algorithm, configs, args.seeds, args.patience, args.workers)
 
 
 def load_config(path):
@@ -168,22 +230,31 @@ def cmd_summary(args):
     print(text)
 
 
+def add_common(p):
+    p.add_argument("--seeds", type=int, nargs="*", default=TUNING_SEEDS)
+    p.add_argument("--patience", type=int, default=DEFAULT_PATIENCE,
+                   help="evaluaciones seguidas sin mejora para parar (X, 500 por defecto)")
+    p.add_argument("--workers", type=int, default=2, help="procesos en paralelo")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run")
+    r = sub.add_parser("run", help="una configuración")
     r.add_argument("algorithm", choices=ALGORITHMS)
     r.add_argument("name")
     r.add_argument("--set", nargs="*", default=[], metavar="PARAM=VALOR")
-    r.add_argument("--seeds", type=int, nargs="*", default=TUNING_SEEDS)
-    r.add_argument("--patience", type=int, default=DEFAULT_PATIENCE,
-                   help="evaluaciones seguidas sin mejora para parar (X, 500 por defecto)")
-    r.add_argument("--workers", type=int, default=2)
-    s = sub.add_parser("summary")
+    add_common(r)
+    m = sub.add_parser("runmany", help="varias configuraciones a la vez, compartiendo los procesos")
+    m.add_argument("algorithm", choices=ALGORITHMS)
+    m.add_argument("--config", action="append", nargs="+", required=True, metavar="NOMBRE",
+                   help="nombre de la configuración seguido de sus parámetros PARAM=VALOR (se repite por configuración)")
+    add_common(m)
+    s = sub.add_parser("summary", help="tabla comparativa de las configuraciones probadas")
     s.add_argument("algorithm", choices=ALGORITHMS)
     s.add_argument("--ref", default=None)
     args = ap.parse_args()
-    cmd_run(args) if args.cmd == "run" else cmd_summary(args)
+    {"run": cmd_run, "runmany": cmd_runmany, "summary": cmd_summary}[args.cmd](args)
 
 
 if __name__ == "__main__":
