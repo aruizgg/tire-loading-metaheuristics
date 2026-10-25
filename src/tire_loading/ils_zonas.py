@@ -166,7 +166,7 @@ def perturb_zones(seq: Sequence[Gene], bounds: Sequence[int], loaded: Sequence[b
     raise RuntimeError("No se ha encontrado ninguna perturbación que pueda alterar la carga")
 
 
-def ils_zonas(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 10,
+def ils_zonas(ev: Evaluator, rng: random.Random, max_fails: int = 25, segment: int = 10,
               p_exception: float = 0.1, jump: float = 2.0) -> None:
     """ILS por zonas de tamaño. Se ejecuta hasta que el marco común lanza StopSearch.
 

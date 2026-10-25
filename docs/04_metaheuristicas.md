@@ -78,7 +78,7 @@ El ILS trabaja con la lista común, pero organizada en **zonas de ruedas de tama
 |---|---|---|---|
 | **Zonas** | Una por grupo de tamaño. Los grupos se calculan con los saltos de volumen entre tipos (ver abajo): R10–R12, R6–R9 y R1–R5. | salto ×2 | — |
 | **Solución inicial** | La común (de mayor a menor): cada zona empieza con su grupo. | — | — |
-| **Búsqueda local** | Primera mejora: se prueba un vecino al azar y, si mejora, se acepta y se sigue desde él. Termina tras *K* vecinos seguidos sin mejora. Movimientos: giro de cualquier rueda; intercambio e inserción dentro de la zona; excepción: pasar una rueda a otra zona. | *K* = 50; excepción 10 % (el resto, a partes iguales) | *K*; probabilidad de excepción |
+| **Búsqueda local** | Primera mejora: se prueba un vecino al azar y, si mejora, se acepta y se sigue desde él. Termina tras *K* vecinos seguidos sin mejora. Movimientos: giro de cualquier rueda; intercambio e inserción dentro de la zona; excepción: pasar una rueda a otra zona. | *K* = 25 (ronda 1); excepción 10 % (el resto, a partes iguales) | *K*; probabilidad de excepción |
 | **Perturbación** | Barajar un tramo dentro de una zona y sortear de nuevo sus orientaciones. | 10 ruedas | Largo del tramo |
 | **Aceptación** | Mejor o igual. | — | — |
 
@@ -90,7 +90,7 @@ El ILS trabaja con la lista común, pero organizada en **zonas de ruedas de tama
 
 **Búsqueda local: primera mejora.** Con 180 ruedas, cada solución tiene miles de vecinos: evaluarlos todos en cada paso agotaría el presupuesto en muy pocos pasos.
 
-**Valor de *K*.** Está ligado a la parada común: tras la última mejora, el ILS solo tiene unas 500 evaluaciones antes de pararse, así que caben unas 500 / *K* perturbaciones. Con *K* = 50 caben unas 10.
+**Valor de *K*.** Está ligado a la parada común: tras la última mejora, el ILS solo tiene unas 500 evaluaciones antes de pararse, así que caben unas 500 / *K* perturbaciones: unas 19 con *K* = 25 y unas 10 con *K* = 50. Se eligió *K* = 25 en el ajuste (ronda 1).
 
 **Perturbación.** Barajar un tramo de 10 ruedas dentro de una zona es un cambio importante que conserva el principio de la carga hasta el tramo y la estructura por zonas. Sortear de nuevo las orientaciones del tramo añade un salto en las orientaciones, que la búsqueda local solo cambia de una en una. El tramo empieza en una rueda cargada elegida al azar.
 
@@ -123,8 +123,16 @@ Los datos se guardan en `results/<algoritmo>/ajuste/` (ver `herramientas.md`) y 
 
 ### ILS
 
-Criterio de elección: una variante solo sustituye a la configuración de referencia si es significativamente mejor (Wilcoxon pareado, α = 0,05, con corrección de Holm por el número de variantes de la ronda).
+Criterio de elección: una variante sustituye a la configuración de referencia si es significativamente mejor (Wilcoxon pareado, α = 0,05, con corrección de Holm por el número de variantes de la ronda). Si ninguna lo es, se desempata por regularidad: se elige la de mejor mediana y menor dispersión (rango intercuartílico), porque interesa obtener buenas soluciones de forma sistemática.
 
 **Referencia** (*K* = 50, excepción 10 %, tramo de 10; `results/ils/ajuste/ils_base.csv`, semillas 100–119): media 72,40 %, mediana 72,35 %, desviación típica 0,67, rango intercuartílico 1,08, mínimo 71,32 %, máximo 73,54 %; 1 463 evaluaciones de media (mejor solución en la 963). La correlación entre el aprovechamiento inicial y el final es −0,29: el resultado no depende de la solución de partida.
 
-**Ronda 1: *K*** (25 y 100, frente a 50): en curso.
+**Ronda 1: *K*** (excepción 10 %, tramo de 10, semillas 100–119).
+
+| Configuración | *K* | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Perturbaciones (media) | Mejores / peores semillas | Δ mediana vs base (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | 50 | 72,40 | 0,67 | 72,35 | 1,08 | 71,32 | 73,54 | 1 463 | 11,2 | — | — | — | — |
+| k25 | 25 | 72,58 | 0,58 | 72,43 | 0,67 | 71,83 | 73,99 | 1 813 | 33,4 | 12 / 8 | +0,10 | 0,39 | 0,72 |
+| k100 | 100 | 72,21 | 0,44 | 72,12 | 0,67 | 71,48 | 73,10 | 1 503 | 5,2 | 9 / 10 | −0,04 | 0,36 | 0,72 |
+
+Ninguna variante es significativamente distinta de la referencia. Por el desempate se elige **K = 25**: tiene la mejor mediana y la menor dispersión, además de la mejor media, el mejor peor caso y la mejor carga de la ronda (73,99 %). Hace tres veces más perturbaciones y gasta más evaluaciones (1 813 de media frente a 1 463), porque sigue encontrando mejoras durante más tiempo. **K = 25 pasa a ser la referencia** de las rondas siguientes (`results/ils/ajuste/ils_k25.csv`) y el valor por defecto de `ils_zonas`.
