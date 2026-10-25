@@ -21,10 +21,13 @@
     - "decreciente": igual, pero en sentido contrario: se empieza en el último nivel
       (fondo), se baja un nivel cada vez que no mejora y se vuelve al último al mejorar.
   La búsqueda local sigue actuando sobre toda la lista.
-* Aceptación: el nuevo óptimo local sustituye al actual si es mejor o igual. Con
-  `temperature` > 0, si es peor también puede sustituirlo, con probabilidad
-  exp(-Δ / temperature), donde Δ son los puntos de aprovechamiento que se pierden
-  (criterio de Metropolis con temperatura constante): cuanto peor, más improbable.
+* Aceptación (`acceptance`):
+    - "mejor_o_igual": el nuevo óptimo local sustituye al actual si es mejor o igual.
+      Con `temperature` > 0, si es peor también puede sustituirlo, con probabilidad
+      exp(-Δ / temperature), donde Δ son los puntos de aprovechamiento que se pierden
+      (criterio de Metropolis con temperatura constante): cuanto peor, más improbable.
+    - "siempre": el nuevo óptimo local siempre sustituye al actual (random walk).
+  La mejor solución encontrada la guarda siempre el Evaluator, aunque la actual empeore.
 
 El criterio de parada, la cuenta de evaluaciones y la mejor solución los gestiona el
 Evaluator (framework.py): cuando se cumple la parada, `evaluate` lanza StopSearch y la
@@ -127,10 +130,12 @@ def perturb(seq: Sequence[Gene], loaded: Sequence[bool], rng: random.Random,
 
 
 PERTURBATIONS = ("aleatoria", "creciente", "decreciente")
+ACCEPTANCES = ("mejor_o_igual", "siempre")
 
 
 def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 10,
-        temperature: float = 0.0, perturbation: str = "aleatoria", levels: int = 6) -> None:
+        temperature: float = 0.0, perturbation: str = "aleatoria", levels: int = 6,
+        acceptance: str = "mejor_o_igual") -> None:
     """Iterated Local Search. Se ejecuta hasta que el marco común lanza StopSearch.
 
     Parámetros:
@@ -143,6 +148,7 @@ def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 1
             "creciente" (por niveles, de la puerta al fondo) o "decreciente" (del fondo a
             la puerta); ver el docstring del módulo.
         levels: número de zonas de la perturbación por niveles.
+        acceptance: "mejor_o_igual" (con `temperature` opcional) o "siempre" (random walk).
     """
     if max_fails < 1:
         raise ValueError("max_fails debe ser al menos 1")
@@ -152,6 +158,10 @@ def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 1
         raise ValueError(f"perturbation debe ser una de {PERTURBATIONS}")
     if levels < 1:
         raise ValueError("levels debe ser al menos 1")
+    if acceptance not in ACCEPTANCES:
+        raise ValueError(f"acceptance debe ser una de {ACCEPTANCES}")
+    if acceptance == "siempre" and temperature > 0:
+        raise ValueError("Con acceptance='siempre' no se usa temperature")
     stats = ev.stats
     truck_volume = ev.instance.truck.volume
     by_levels = perturbation != "aleatoria"
@@ -186,9 +196,15 @@ def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 1
             delta = 100 * (candidate.empty_volume - current.empty_volume) / truck_volume   # puntos que se pierden
             stats["delta_peores_total"] = stats.get("delta_peores_total", 0.0) + delta
             # Con T = 0 no se consume el generador: los resultados son los mismos que sin este criterio.
-            if temperature > 0 and rng.random() < math.exp(-delta / temperature):
+            if acceptance == "siempre":
+                _count(stats, "aceptadas_peor")
+            elif temperature > 0 and rng.random() < math.exp(-delta / temperature):
                 _count(stats, "aceptadas_peor")
             else:
                 _count(stats, "rechazadas")
                 continue
         current = candidate
+        gap = 100 * (current.empty_volume - ev.best.empty_volume) / truck_volume   # puntos por debajo de la mejor
+        if gap > TOL:
+            stats["distancia_al_mejor_total"] = stats.get("distancia_al_mejor_total", 0.0) + gap
+            stats["distancia_max_al_mejor"] = max(stats.get("distancia_max_al_mejor", 0.0), gap)

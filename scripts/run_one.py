@@ -28,7 +28,7 @@ from tire_loading.framework import DEFAULT_PATIENCE, run_algorithm  # noqa: E402
 from tire_loading.instance import load_instance  # noqa: E402
 from tire_loading.io_json import save_solution  # noqa: E402
 
-PARAM_LABELS = {"max_fails": "K", "segment": "tramo", "temperature": "T", "perturbation": "pert", "levels": "niveles"}   # abreviaturas de los parámetros en los nombres
+PARAM_LABELS = {"max_fails": "K", "segment": "tramo", "temperature": "T", "perturbation": "pert", "levels": "niveles", "acceptance": "acept"}   # abreviaturas de los parámetros en los nombres
 
 
 def run_label(algorithm: str, params: dict, patience: int, seed: int) -> str:

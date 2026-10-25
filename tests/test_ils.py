@@ -87,6 +87,18 @@ def test_temperature_accepts_worse_local_optima():
         run_algorithm("ILS", ils, inst, seed=2, temperature=-1.0, **kw)
 
 
+def test_random_walk_always_accepts():
+    inst = small_instance()
+    kw = dict(patience=40, max_evaluations=300, max_fails=3, segment=5)
+    rw = run_algorithm("ILS", ils, inst, seed=2, acceptance="siempre", **kw)
+    assert rw.feasible and rw.stats.get("aceptadas_peor", 0) >= 1 and "rechazadas" not in rw.stats
+    assert rw.stats["distancia_max_al_mejor"] > 0           # la solución actual llega a estar por debajo de la mejor
+    base = run_algorithm("ILS", ils, inst, seed=2, **kw)
+    assert "distancia_max_al_mejor" not in base.stats       # con mejor o igual, la actual es siempre la mejor
+    with pytest.raises(ValueError):
+        run_algorithm("ILS", ils, inst, seed=2, acceptance="siempre", temperature=1.0, **kw)
+
+
 def test_increasing_perturbation_goes_through_the_levels():
     inst = small_instance()
     kw = dict(patience=40, max_evaluations=300, max_fails=3, segment=5)

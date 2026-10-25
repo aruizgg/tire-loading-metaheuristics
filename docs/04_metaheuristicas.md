@@ -63,7 +63,7 @@ repetir hasta que se cumpla el criterio de parada:
 |---|---|---|---|
 | **Búsqueda local** | Primera mejora: se prueba un vecino al azar y, si mejora, se acepta y se sigue desde él. Termina tras *K* vecinos seguidos sin mejora. | *K* = 50 | 25, 100 |
 | **Perturbación** | Desordenar un tramo de la lista. | 10 ruedas | Tramos más cortos y más largos; inicio del tramo por niveles (ronda 4) |
-| **Aceptación** | Mejor o igual. | — | Aceptar también peores con probabilidad exp(−Δ/*T*) (ronda 3) |
+| **Aceptación** | Mejor o igual. | — | Aceptar también peores con probabilidad exp(−Δ/*T*) (ronda 3); aceptar siempre (ronda 5) |
 
 **Búsqueda local.** Se usa primera mejora y no mejor mejora porque, con 180 ruedas, cada solución tiene miles de vecinos: evaluarlos todos en cada paso agotaría el presupuesto en muy pocos pasos.
 
@@ -180,6 +180,15 @@ Porcentaje de perturbaciones que mejoran la solución actual, por nivel:
 
 Ninguna variante es significativamente distinta de la referencia. La decreciente tiene la mejor media y el mejor peor caso de todas las configuraciones probadas, gasta más evaluaciones y es la que más se aleja de la solución inicial (la correlación entre el aprovechamiento inicial y el final baja de 0,65 a 0,34, aunque con 20 semillas esa diferencia no es concluyente); la creciente es la más intensificadora y para antes. La tabla por niveles muestra que la eficacia de un nivel depende sobre todo de cuándo se usa: el primer nivel de cada vuelta, justo después de una mejora, es el que más mejora en las dos variantes, sea suave o fuerte; las perturbaciones fuertes seguidas de la búsqueda local no son inútiles (un tercio mejora en la decreciente), pero alargan la búsqueda local y consumen más evaluaciones.
 
-**Configuración final del ILS: *K* = 50, tramo de 10 ruedas, inicio del tramo aleatorio y sin aceptación de peores** (`max_fails=50`, `segment=10`, `perturbation="aleatoria"`, `temperature=0`, los valores por defecto de `ils`): ninguna variante es significativamente mejor. Esfuerzo: 6 configuraciones de parámetros (rondas 1 y 2, 120 ejecuciones) y 4 variantes de diseño (rondas 3 y 4, 80 ejecuciones).
+**Ronda 5: aceptar siempre (random walk)** (*K* = 50, tramo de 10, semillas 100–119). El extremo más explorador de la aceptación (`acceptance="siempre"`): el nuevo óptimo local sustituye siempre al actual, aunque sea peor; la mejor solución encontrada se sigue guardando aparte. Objetivo: comprobar si el límite de la exploración está en la aceptación.
+
+| Configuración | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Óptimos peores aceptados (por ejecución) | Desplazamiento inicial → final | Correlación inicial–final | Mejores / peores / iguales | Δ mediana vs base (p.p.) | p (Wilcoxon) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | 67,09 | 1,24 | 67,01 | 1,16 | 64,80 | 69,17 | 1 800 | 0 | 7,6 | 0,65 | — | — | — |
+| rw | 66,80 | 0,93 | 66,74 | 1,09 | 65,34 | 68,47 | 1 394 | 2,8 | 7,8 | 0,37 | 4 / 13 / 3 | −0,33 | 0,079 |
+
+Aceptando siempre, la solución actual se separa poco de la mejor: de media está 0,29 puntos por debajo, y lo más lejos que llega en una ejecución es 1,18 puntos de media (2,57 como máximo). La lista final se aleja de la inicial lo mismo que con la referencia. El resultado queda algo por debajo (no significativo, p = 0,079) y las ejecuciones son más cortas: al alejarse de la mejor solución tarda más en superarla y la parada por estancamiento la corta antes. Con las rondas 3 y 5, la aceptación queda descartada como límite de la exploración: el ILS apenas tiene ocasiones de aceptar óptimos peores (unas 19 decisiones por ejecución) y, aunque los acepte todos, no se aleja.
+
+**Configuración final del ILS: *K* = 50, tramo de 10 ruedas, inicio del tramo aleatorio y aceptación «mejor o igual»** (`max_fails=50`, `segment=10`, `perturbation="aleatoria"`, `acceptance="mejor_o_igual"`, `temperature=0`, los valores por defecto de `ils`): ninguna variante es significativamente mejor. Esfuerzo: 6 configuraciones de parámetros (rondas 1 y 2, 120 ejecuciones) y 5 variantes de diseño (rondas 3 a 5, 100 ejecuciones).
 
 **Observación sobre la parada.** Con la semilla 105, todas las configuraciones llegan al 64,00 % en la evaluación 45 y se quedan ahí. La de referencia encontró una mejora mínima en la evaluación 504, a 41 evaluaciones de la parada, y terminó en el 67,72 %; *K* = 100 salió en la evaluación 200 y llegó al 66,59 %; las otras cuatro pararon en la evaluación 545 con el 64,00 %. La parada por estancamiento (500 evaluaciones sin mejora) puede cortar ejecuciones atascadas en una meseta que aún podrían mejorar, y es una fuente de la variabilidad entre semillas.
