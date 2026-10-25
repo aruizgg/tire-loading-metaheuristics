@@ -75,6 +75,8 @@ python scripts/tune.py summary ils --ref base                      # tabla compa
 | `--patience` | 500 | X: evaluaciones seguidas sin mejora para parar |
 | `--workers` | 2 | Procesos en paralelo |
 | `--config` (solo `runmany`) | — | Nombre de una configuración seguido de sus parámetros; se repite por cada configuración |
+| `--max-evaluations` | 5000 | Tope de evaluaciones. Con `--patience` muy grande se convierte en un presupuesto fijo |
+| `--folder` | `ajuste` | Subcarpeta de `results/<algoritmo>/` (también en `summary`) |
 
 Cada ejecución tarda del orden de 15–35 minutos con un solo proceso (unos 40 de media con 10 en paralelo, porque se reparten el procesador), así que conviene usar tantos procesos como núcleos tenga el ordenador (`--workers`); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<algoritmo>_<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Con `runmany`, varias configuraciones comparten los mismos procesos, así que no quedan procesadores parados mientras terminan las últimas semillas de cada una; los resultados son idénticos a lanzarlas por separado. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
 
@@ -110,11 +112,12 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 |---|---|
 | `instance.py` | `load_instance()` lee `data/tires.json` y devuelve el camión y los 12 tipos (`width`, `diameter`, `radius`, `volume`, `units`). `type_by_code("R7")` busca un tipo por su código. |
 | `geometry.py` | `Placement(tire, axis, center)` es una rueda colocada (`axis`: 0 = X, 1 = Y, 2 = Z). `half_extents()` devuelve las semiextensiones, `inside_truck()` comprueba la contención (R3), `overlap()` el no solapamiento exacto (R4) e `is_feasible()` la solución completa. `empty_volume()` y `utilization()` calculan la función objetivo. |
-| `decoder.py` | `decode(instancia, secuencia)` convierte una lista de pares `(código, eje)` en una carga factible y apoyada (puntos extremos + tangentes, gravedad, regla del fondo, una sola pasada; ver `02_decodificador.md`). `Decoder(instancia)` hace lo mismo con `.decode(secuencia)`, pero reutiliza el principio de listas ya decodificadas: mismo resultado y más rápido cuando se decodifican listas parecidas (es el que usa el `Evaluator`). `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. `placed_flags(secuencia, carga)` indica qué ruedas de la lista se cargaron. `support_gap()` comprueba que ninguna rueda flote. |
+| `decoder.py` | `decode(instancia, secuencia)` convierte una lista de pares `(código, eje)` en una carga factible y apoyada (puntos extremos + tangentes, gravedad, regla del fondo, una sola pasada; ver `02_decodificador.md`). `Decoder(instancia)` hace lo mismo con `.decode(secuencia)`, pero reutiliza el principio de listas ya decodificadas: mismo resultado y más rápido cuando se decodifican listas parecidas (es el que usa el `Evaluator`). `random_sequence(instancia, rng)` genera una lista aleatoria con todo el inventario. **`initial_sequence(instancia, rng)` es la solución inicial común de las tres metaheurísticas**: esa lista ordenada por volumen de mayor a menor, con las orientaciones al azar. `placed_flags(secuencia, carga)` indica qué ruedas de la lista se cargaron. `support_gap()` comprueba que ninguna rueda flote. |
 | `moves.py` | Movimientos comunes a las tres metaheurísticas (`04_metaheuristicas.md`). `random_neighbor(lista, cargadas, rng)` devuelve un vecino al azar y el movimiento que lo genera (`Move(kind, i, j)`): intercambio, inserción o cambio de orientación con probabilidad 1/3, o el que se indique con `kind="swap"`, `"insert"` u `"orient"`. Descarta los cambios que seguro no alteran la carga (`is_neutral`). `cargadas` sale de `placed_flags(lista, carga)`. También `swap`, `insert`, `reorient` y `apply_move` para aplicar un movimiento concreto. |
 | `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, patience=500, max_evaluations=5000)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `StopSearch` cuando pasan `patience` evaluaciones seguidas sin mejora (o al llegar al tope) y guarda la mejor solución (`best`), la evaluación y el tiempo en que se encontró (`last_improvement`, `time_to_best`) y la curva de convergencia (`history`: evaluación, aprovechamiento y segundos de cada mejora). `run_algorithm(nombre, algoritmo, instancia, seed, patience=500, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
 | `random_search.py` | Búsqueda aleatoria: ejemplo mínimo de algoritmo para el marco y línea base de comparación. |
-| `ils.py` | Iterated Local Search (`04_metaheuristicas.md`, apartado 2): `ils(ev, rng, max_fails=50, segment=10, temperature=0, perturbation="aleatoria", levels=6, acceptance="mejor_o_igual")`, con `max_fails` = *K* (vecinos seguidos sin mejora con los que termina la búsqueda local), `segment` = ruedas del tramo que baraja la perturbación y `temperature` = *T* (con *T* > 0 se aceptan también óptimos peores con probabilidad exp(−Δ/*T*), Δ en puntos de aprovechamiento; 0 = solo mejores o iguales), `perturbation` = dónde empieza el tramo (`aleatoria`, o por niveles: `creciente` de la puerta al fondo, `decreciente` del fondo a la puerta) `levels` = número de zonas y `acceptance` = `mejor_o_igual` (con `temperature` opcional) o `siempre` (random walk). Las piezas se pueden usar por separado: `local_search` y `perturb`. Registrado en `scripts/tune.py` como `ils`. |
+| `ils_zonas.py` | **El ILS** (`04_metaheuristicas.md`, apartado 2), registrado en `scripts/tune.py` como `ils`: `ils_zonas(ev, rng, max_fails=50, segment=10, p_exception=0.1, jump=2.0)`, con `max_fails` = *K* (vecinos seguidos sin mejora con los que termina la búsqueda local), `segment` = ruedas del tramo que baraja la perturbación, `p_exception` = probabilidad del movimiento que pasa una rueda a otra zona y `jump` = salto de volumen que separa los grupos de tamaño. Piezas: `size_groups`, `random_zone_move`, `local_search_zones` y `perturb_zones`. |
+| `ils.py` | Versión del ILS sin zonas (descartada; no está registrada en `tune.py`). `ils_zonas` reutiliza de aquí `is_better` e `is_not_worse`. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 
 **Ejemplo:**
@@ -141,10 +144,11 @@ Cada metaheurística es una función que recibe el `Evaluator`, un generador ale
 ```python
 # src/tire_loading/mi_algoritmo.py
 import random
+from .decoder import initial_sequence
 from .framework import Evaluator
 
 def mi_algoritmo(ev: Evaluator, rng: random.Random, parametro: float = 0.5) -> None:
-    sol = ...                              # lista de (código, eje)
+    sol = initial_sequence(ev.instance, rng)   # solución inicial común: lista de (código, eje)
     res = ev.evaluate(sol)                 # res.utilization, res.empty_volume, res.placements
     while True:
         vecino = ...

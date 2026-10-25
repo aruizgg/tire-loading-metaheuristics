@@ -39,7 +39,7 @@ import math
 import random
 from typing import Sequence
 
-from .decoder import Gene, placed_flags, random_sequence
+from .decoder import Gene, initial_sequence, placed_flags
 from .framework import Evaluation, Evaluator
 from .moves import is_neutral, random_neighbor
 
@@ -131,11 +131,12 @@ def perturb(seq: Sequence[Gene], loaded: Sequence[bool], rng: random.Random,
 
 PERTURBATIONS = ("aleatoria", "creciente", "decreciente")
 ACCEPTANCES = ("mejor_o_igual", "siempre")
+INITS = ("aleatoria", "mayor_a_menor")
 
 
 def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 10,
         temperature: float = 0.0, perturbation: str = "aleatoria", levels: int = 6,
-        acceptance: str = "mejor_o_igual") -> None:
+        acceptance: str = "mejor_o_igual", init: str = "aleatoria") -> None:
     """Iterated Local Search. Se ejecuta hasta que el marco común lanza StopSearch.
 
     Parámetros:
@@ -149,6 +150,7 @@ def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 1
             la puerta); ver el docstring del módulo.
         levels: número de zonas de la perturbación por niveles.
         acceptance: "mejor_o_igual" (con `temperature` opcional) o "siempre" (random walk).
+        init: solución inicial, "aleatoria" o "mayor_a_menor" (ver `initial_sequence`).
     """
     if max_fails < 1:
         raise ValueError("max_fails debe ser al menos 1")
@@ -167,7 +169,9 @@ def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 1
     by_levels = perturbation != "aleatoria"
     first, last, step = (1, levels, 1) if perturbation == "creciente" else (levels, 1, -1)
     level = first
-    current = ev.evaluate(random_sequence(ev.instance, rng))       # solución inicial aleatoria
+    if init not in INITS:
+        raise ValueError(f"init debe ser una de {INITS}")
+    current = ev.evaluate(initial_sequence(ev.instance, rng, init))   # solución inicial
     _count(stats, "evaluaciones_inicial")
     current = local_search(ev, rng, current, max_fails)
     while True:

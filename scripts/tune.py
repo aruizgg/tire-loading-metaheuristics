@@ -15,6 +15,9 @@ Uso:
   # parados mientras terminan las últimas semillas de una configuración)
   python scripts/tune.py runmany ils --config tramo5 segment=5 --config tramo20 segment=20 --workers 10
 
+  # presupuesto fijo en lugar de parada por estancamiento, en otra subcarpeta de results/<algoritmo>/
+  python scripts/tune.py runmany ils --config base_4000 --patience 1000000 --max-evaluations 4000 --folder presupuesto --workers 10
+
   # la mejor carga de cada configuración, para el visor, queda en
   # results/<algoritmo>/ajuste/<algoritmo>_<nombre>_mejor_semilla<s>_visor.json
 
@@ -39,23 +42,23 @@ sys.path.insert(0, str(ROOT / "src"))
 import numpy as np  # noqa: E402
 
 from tire_loading.framework import DEFAULT_PATIENCE, run_algorithm  # noqa: E402
-from tire_loading.ils import ils  # noqa: E402
+from tire_loading.ils_zonas import ils_zonas  # noqa: E402
 from tire_loading.instance import load_instance  # noqa: E402
 from tire_loading.io_json import to_dict  # noqa: E402
 from tire_loading.random_search import random_search  # noqa: E402
 
 ALGORITHMS = {
     "random": random_search,
-    "ils": ils,
+    "ils": ils_zonas,           # ILS por zonas de tamaño (docs/04_metaheuristicas.md)
 }
 TUNING_SEEDS = list(range(100, 120))   # 20 semillas de ajuste
 MAX_EVALUATIONS = 5000   # tope de seguridad común
 RESULTS = ROOT / "results"
 
 
-def tuning_dir(algorithm: str) -> Path:
-    """Carpeta de los resultados del ajuste de un algoritmo: results/<algoritmo>/ajuste/."""
-    return RESULTS / algorithm / "ajuste"
+def tuning_dir(algorithm: str, folder: str = "ajuste") -> Path:
+    """Carpeta de los resultados: results/<algoritmo>/ajuste/ (u otra subcarpeta)."""
+    return RESULTS / algorithm / folder
 
 
 def parse_value(v: str):
@@ -78,8 +81,8 @@ def full_params(algo, params):
 
 
 def run_one(job):
-    algo, seed, patience, params = job
-    rec = run_algorithm(algo, ALGORITHMS[algo], load_instance(), seed, patience, MAX_EVALUATIONS, **params)
+    algo, seed, patience, max_evaluations, params = job
+    rec = run_algorithm(algo, ALGORITHMS[algo], load_instance(), seed, patience, max_evaluations, **params)
     row = rec.to_row()
     row["params"] = json.dumps(full_params(algo, params), sort_keys=True)
     row["history"] = json.dumps(rec.history)
@@ -94,13 +97,18 @@ class Config:
     proceso se corta, al relanzar el mismo comando se reutilizan las semillas ya hechas.
     """
 
-    def __init__(self, algorithm: str, name: str, params: dict, patience: int):
+    def __init__(self, algorithm: str, name: str, params: dict, patience: int,
+                 max_evaluations: int = MAX_EVALUATIONS, folder: str = "ajuste"):
         self.algorithm, self.name, self.params, self.patience = algorithm, name, params, patience
-        self.out = tuning_dir(algorithm)
+        self.max_evaluations = max_evaluations
+        self.out = tuning_dir(algorithm, folder)
         self.out.mkdir(parents=True, exist_ok=True)
         self.prefix = f"{algorithm}_{name}"                    # p. ej. ils_base
         self.partial = self.out / f"{self.prefix}.partial.jsonl"
-        self.signature = json.dumps({"params": full_params(algorithm, params), "patience": patience}, sort_keys=True)
+        signature = {"params": full_params(algorithm, params), "patience": patience}
+        if max_evaluations != MAX_EVALUATIONS:                 # así siguen valiendo los parciales anteriores
+            signature["max_evaluations"] = max_evaluations
+        self.signature = json.dumps(signature, sort_keys=True)
         self.done = {}                                         # semilla -> (fila, solución para el visor)
         if self.partial.exists():
             for line in self.partial.read_text(encoding="utf-8").splitlines():
@@ -147,7 +155,8 @@ class Config:
               f"-> {path.relative_to(ROOT)}", flush=True)
 
 
-def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int], patience: int, workers: int) -> None:
+def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int], patience: int, workers: int,
+                max_evaluations: int = MAX_EVALUATIONS, folder: str = "ajuste") -> None:
     """Ejecuta varias configuraciones con las mismas semillas, compartiendo los procesos.
 
     Las ejecuciones se reparten por semilla (todas las configuraciones de la semilla 100,
@@ -155,11 +164,11 @@ def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int
     depende solo de su semilla y sus parámetros: el resultado es el mismo que lanzándolas
     por separado.
     """
-    state = {name: Config(algorithm, name, params, patience) for name, params in configs}
+    state = {name: Config(algorithm, name, params, patience, max_evaluations, folder) for name, params in configs}
     for cfg in state.values():
         if all(s in cfg.done for s in seeds):
             cfg.finish(seeds)
-    jobs = [(name, (algorithm, s, patience, cfg.params))
+    jobs = [(name, (algorithm, s, patience, max_evaluations, cfg.params))
             for s in seeds for name, cfg in state.items() if s not in cfg.done]
     t0 = time.perf_counter()
     try:
@@ -181,7 +190,8 @@ def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int
 
 
 def cmd_run(args):
-    run_configs(args.algorithm, [(args.name, parse_params(args.set))], args.seeds, args.patience, args.workers)
+    run_configs(args.algorithm, [(args.name, parse_params(args.set))], args.seeds, args.patience, args.workers,
+                args.max_evaluations, args.folder)
 
 
 def cmd_runmany(args):
@@ -189,7 +199,7 @@ def cmd_runmany(args):
     names = [name.lower() for name, _ in configs]           # Windows no distingue mayúsculas en los ficheros
     if len(set(names)) != len(names):
         sys.exit("Hay configuraciones con el mismo nombre")
-    run_configs(args.algorithm, configs, args.seeds, args.patience, args.workers)
+    run_configs(args.algorithm, configs, args.seeds, args.patience, args.workers, args.max_evaluations, args.folder)
 
 
 def load_config(path):
@@ -199,7 +209,7 @@ def load_config(path):
 
 def cmd_summary(args):
     from scipy import stats
-    folder = tuning_dir(args.algorithm)
+    folder = tuning_dir(args.algorithm, args.folder)
     n = len(args.algorithm) + 1                        # quita el prefijo <algoritmo>_ del nombre
     configs = {p.stem[n:]: load_config(p) for p in sorted(folder.glob(f"{args.algorithm}_*.csv"))}
     if not configs:
@@ -226,7 +236,7 @@ def cmd_summary(args):
                 line += f" {np.median(a - b):+.2f} | {p:.2g} |"
         lines.append(line)
     text = "\n".join(lines)
-    (folder / f"{args.algorithm}_ajuste_resumen.md").write_text(f"# Ajuste: {args.algorithm}\n\nParada: X evaluaciones seguidas sin mejora (columna patience del CSV); tope de seguridad {MAX_EVALUATIONS}.\n\n{text}\n", encoding="utf-8")
+    (folder / f"{args.algorithm}_{args.folder}_resumen.md").write_text(f"# Ajuste: {args.algorithm}\n\nParada: X evaluaciones seguidas sin mejora (columna patience del CSV); tope de seguridad {MAX_EVALUATIONS}.\n\n{text}\n", encoding="utf-8")
     print(text)
 
 
@@ -235,6 +245,9 @@ def add_common(p):
     p.add_argument("--patience", type=int, default=DEFAULT_PATIENCE,
                    help="evaluaciones seguidas sin mejora para parar (X, 500 por defecto)")
     p.add_argument("--workers", type=int, default=2, help="procesos en paralelo")
+    p.add_argument("--max-evaluations", type=int, default=MAX_EVALUATIONS,
+                   help=f"tope de evaluaciones ({MAX_EVALUATIONS} por defecto)")
+    p.add_argument("--folder", default="ajuste", help="subcarpeta de results/<algoritmo>/ (ajuste por defecto)")
 
 
 def main():
@@ -253,6 +266,7 @@ def main():
     s = sub.add_parser("summary", help="tabla comparativa de las configuraciones probadas")
     s.add_argument("algorithm", choices=ALGORITHMS)
     s.add_argument("--ref", default=None)
+    s.add_argument("--folder", default="ajuste", help="subcarpeta de results/<algoritmo>/ (ajuste por defecto)")
     args = ap.parse_args()
     {"run": cmd_run, "runmany": cmd_runmany, "summary": cmd_summary}[args.cmd](args)
 

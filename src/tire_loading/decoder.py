@@ -395,6 +395,23 @@ def random_sequence(instance: Instance, rng: random.Random) -> list[Gene]:
     return seq
 
 
+def initial_sequence(instance: Instance, rng: random.Random, init: str = "mayor_a_menor") -> list[Gene]:
+    """Solución inicial común de las metaheurísticas (docs/04_metaheuristicas.md).
+
+    "mayor_a_menor" (por defecto): la lista aleatoria de `random_sequence` ordenada por
+    volumen de mayor a menor. El orden es estable, así que las orientaciones siguen siendo
+    las aleatorias de la semilla. "aleatoria": la lista aleatoria tal cual. Solo usa las
+    dimensiones de las ruedas, no su categoría.
+    """
+    seq = random_sequence(instance, rng)
+    if init == "mayor_a_menor":
+        vol = {t.code: t.volume for t in instance.types}
+        return sorted(seq, key=lambda g: -vol[g[0]])
+    if init == "aleatoria":
+        return seq
+    raise ValueError("init debe ser 'mayor_a_menor' o 'aleatoria'")
+
+
 def support_gap(placements: list[Placement], instance: Instance) -> float:
     """Mayor distancia que podría caer alguna rueda (0 si todas están apoyadas)."""
     full = Load(instance)

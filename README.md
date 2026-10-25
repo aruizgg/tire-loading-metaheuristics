@@ -17,11 +17,12 @@ src/tire_loading/
     instance.py                 Sets and parameters (tire types, volumes, truck)
     geometry.py                 Orientations, containment and exact non-overlap test
     io_json.py                  Export/import of solutions in the required JSON format
-    decoder.py                  Decoder: tire sequence -> feasible load (extreme points + tangents)
+    decoder.py                  Decoder: tire sequence -> feasible load (extreme points + tangents); common initial solution
     moves.py                    Common moves (swap, insertion, orientation change) and random neighbours
     framework.py                Common framework: evaluation budget, best solution, run records
     random_search.py            Random search baseline (minimal example of the framework)
-    ils.py                      Iterated Local Search
+    ils_zonas.py                Iterated Local Search by size zones (the ILS; `ils` in tune.py)
+    ils.py                      ILS without zones (discarded) and shared helpers
 scripts/make_test_json.py       Test file to check origin and orientations in the viewer
 scripts/random_solution.py      Random feasible solutions to validate the geometry in the viewer
 scripts/run_one.py              Single run of an algorithm (results/<algorithm>/pruebas/)
