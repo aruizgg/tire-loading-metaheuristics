@@ -9,8 +9,22 @@
   Se prueba un vecino al azar y, si mejora estrictamente, se sigue desde él; termina
   tras `max_fails` vecinos seguidos sin mejora (K en la documentación).
 * Perturbación (exploración): baraja un tramo de `segment` ruedas que empieza en una
-  rueda cargada elegida al azar. No cambia las orientaciones.
-* Aceptación: el nuevo óptimo local sustituye al actual si es mejor o igual.
+  rueda cargada. No cambia las orientaciones. Dónde empieza el tramo depende de
+  `perturbation`:
+    - "aleatoria": en una rueda cargada cualquiera de la lista.
+    - "creciente": la lista se divide en `levels` zonas y el tramo empieza en una rueda
+      cargada de la zona del nivel actual. El nivel 1 es la zona más cercana a la puerta
+      (final de la lista: perturbación suave) y el último, el fondo del camión (principio
+      de la lista: perturbación fuerte). Si la perturbación seguida de la búsqueda local
+      mejora la solución actual, se vuelve al nivel 1; si no, se sube un nivel (tras el
+      último se vuelve al 1).
+    - "decreciente": igual, pero en sentido contrario: se empieza en el último nivel
+      (fondo), se baja un nivel cada vez que no mejora y se vuelve al último al mejorar.
+  La búsqueda local sigue actuando sobre toda la lista.
+* Aceptación: el nuevo óptimo local sustituye al actual si es mejor o igual. Con
+  `temperature` > 0, si es peor también puede sustituirlo, con probabilidad
+  exp(-Δ / temperature), donde Δ son los puntos de aprovechamiento que se pierden
+  (criterio de Metropolis con temperatura constante): cuanto peor, más improbable.
 
 El criterio de parada, la cuenta de evaluaciones y la mejor solución los gestiona el
 Evaluator (framework.py): cuando se cumple la parada, `evaluate` lanza StopSearch y la
@@ -18,6 +32,7 @@ ejecución termina. Los contadores de `ev.stats` describen cómo se repartió el
 """
 from __future__ import annotations
 
+import math
 import random
 from typing import Sequence
 
@@ -67,14 +82,24 @@ def local_search(ev: Evaluator, rng: random.Random, current: Evaluation, max_fai
     return current
 
 
+def level_window(n: int, levels: int, level: int) -> tuple[int, int]:
+    """Posiciones [inicio, fin) de la zona del nivel `level` (1 = final de la lista)."""
+    if not 1 <= level <= levels:
+        raise ValueError("Nivel fuera de rango")
+    edges = [round(i * n / levels) for i in range(levels + 1)]
+    z = levels - level                     # zona contando desde el principio de la lista
+    return edges[z], edges[z + 1]
+
+
 def perturb(seq: Sequence[Gene], loaded: Sequence[bool], rng: random.Random,
-            segment: int, max_tries: int = 100) -> list[Gene]:
+            segment: int, window: tuple[int, int] | None = None, max_tries: int = 100) -> list[Gene]:
     """Baraja un tramo de `segment` ruedas que empieza en una rueda cargada elegida al azar.
 
-    Si el tramo se saliera de la lista, se desplaza para que termine en la última rueda,
-    de modo que siempre tiene `segment` ruedas. Las orientaciones no cambian. Si el
-    barajado no puede alterar la carga (`is_neutral`: p. ej., solo reordena ruedas
-    iguales), se repite.
+    Si se indica `window` = (inicio, fin), el tramo empieza en una rueda cargada de esas
+    posiciones; si no hay ninguna, en la última rueda cargada anterior a la zona. Si el
+    tramo se saliera de la lista, se desplaza para que termine en la última rueda, de
+    modo que siempre tiene `segment` ruedas. Las orientaciones no cambian. Si el barajado
+    no puede alterar la carga (`is_neutral`: p. ej., solo reordena ruedas iguales), se repite.
     """
     s = [(g[0], g[1]) for g in seq]
     n = len(s)
@@ -86,6 +111,11 @@ def perturb(seq: Sequence[Gene], loaded: Sequence[bool], rng: random.Random,
     starts = [k for k, f in enumerate(loaded) if f]
     if not starts:
         raise ValueError("No hay ruedas cargadas")
+    if window is not None:
+        lo, hi = window
+        inside = [k for k in starts if lo <= k < hi]
+        before = [k for k in starts if k < hi]
+        starts = inside or before[-1:] or starts
     for _ in range(max_tries):
         start = min(rng.choice(starts), n - length)
         block = s[start:start + length]
@@ -96,30 +126,69 @@ def perturb(seq: Sequence[Gene], loaded: Sequence[bool], rng: random.Random,
     raise RuntimeError("No se ha encontrado ninguna perturbación que pueda alterar la carga")
 
 
-def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 10) -> None:
+PERTURBATIONS = ("aleatoria", "creciente", "decreciente")
+
+
+def ils(ev: Evaluator, rng: random.Random, max_fails: int = 50, segment: int = 10,
+        temperature: float = 0.0, perturbation: str = "aleatoria", levels: int = 6) -> None:
     """Iterated Local Search. Se ejecuta hasta que el marco común lanza StopSearch.
 
     Parámetros:
         max_fails: K, vecinos seguidos sin mejora con los que termina la búsqueda local.
         segment: número de ruedas del tramo que baraja la perturbación.
+        temperature: T, en puntos de aprovechamiento. 0 (por defecto): solo se aceptan
+            óptimos mejores o iguales. Con T > 0, un óptimo Δ puntos peor se acepta con
+            probabilidad exp(-Δ / T).
+        perturbation: "aleatoria" (el tramo empieza en cualquier rueda cargada),
+            "creciente" (por niveles, de la puerta al fondo) o "decreciente" (del fondo a
+            la puerta); ver el docstring del módulo.
+        levels: número de zonas de la perturbación por niveles.
     """
     if max_fails < 1:
         raise ValueError("max_fails debe ser al menos 1")
+    if temperature < 0:
+        raise ValueError("temperature no puede ser negativa")
+    if perturbation not in PERTURBATIONS:
+        raise ValueError(f"perturbation debe ser una de {PERTURBATIONS}")
+    if levels < 1:
+        raise ValueError("levels debe ser al menos 1")
     stats = ev.stats
+    truck_volume = ev.instance.truck.volume
+    by_levels = perturbation != "aleatoria"
+    first, last, step = (1, levels, 1) if perturbation == "creciente" else (levels, 1, -1)
+    level = first
     current = ev.evaluate(random_sequence(ev.instance, rng))       # solución inicial aleatoria
     _count(stats, "evaluaciones_inicial")
     current = local_search(ev, rng, current, max_fails)
     while True:
         loaded = placed_flags(current.sequence, current.placements)
-        candidate = ev.evaluate(perturb(current.sequence, loaded, rng, segment))
+        window = level_window(len(current.sequence), levels, level) if by_levels else None
+        candidate = ev.evaluate(perturb(current.sequence, loaded, rng, segment, window))
         _count(stats, "perturbaciones")
         _count(stats, "evaluaciones_perturbacion")
+        if by_levels:
+            _count(stats, f"perturbaciones_nivel{level}")
         candidate = local_search(ev, rng, candidate, max_fails)
+        if by_levels:                                                # siguiente nivel
+            if is_better(candidate, current):
+                _count(stats, f"mejoras_nivel{level}")
+                level = first
+            elif level == last:
+                _count(stats, "vueltas")
+                level = first
+            else:
+                level += step
         if is_better(candidate, current):
             _count(stats, "aceptadas_mejor")
         elif is_not_worse(candidate, current):
             _count(stats, "aceptadas_igual")
         else:
-            _count(stats, "rechazadas")
-            continue
+            delta = 100 * (candidate.empty_volume - current.empty_volume) / truck_volume   # puntos que se pierden
+            stats["delta_peores_total"] = stats.get("delta_peores_total", 0.0) + delta
+            # Con T = 0 no se consume el generador: los resultados son los mismos que sin este criterio.
+            if temperature > 0 and rng.random() < math.exp(-delta / temperature):
+                _count(stats, "aceptadas_peor")
+            else:
+                _count(stats, "rechazadas")
+                continue
         current = candidate
