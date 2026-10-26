@@ -94,3 +94,18 @@ def test_ils_zonas_is_reproducible_and_counts_add_up():
     s = a.stats
     assert s["grupos"].count("/") == 2
     assert s["evaluaciones_inicial"] + s["evaluaciones_perturbacion"] + s["evaluaciones_bl"] == a.evaluations
+
+
+def test_move_weights():
+    _, rng, b, seq = setup(6)
+    loaded = [rng.random() < 0.8 for _ in seq]
+    only_orient = Counter(random_zone_move(seq, b, loaded, rng, 0.1, (0, 0, 1))[2] for _ in range(300))
+    assert set(only_orient) <= {ORIENT, EXCEPTION}
+    no_insert = Counter(random_zone_move(seq, b, loaded, rng, 0.0, (1, 0, 1))[2] for _ in range(300))
+    assert set(no_insert) == {SWAP, ORIENT}
+    heavy = Counter(random_zone_move(seq, b, loaded, rng, 0.0, (1, 1, 2))[2] for _ in range(2000))
+    assert 900 < heavy[ORIENT] < 1100                       # la mitad
+    inst = small_instance()
+    import pytest
+    with pytest.raises(ValueError):
+        run_algorithm("ILS zonas", ils_zonas, inst, seed=4, patience=5, w_swap=0, w_insert=0, w_orient=0)

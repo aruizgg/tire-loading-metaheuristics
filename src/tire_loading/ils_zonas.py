@@ -92,12 +92,22 @@ def move_to_zone(seq: Sequence[Gene], bounds: Sequence[int], i: int, zone: int,
 
 
 def random_zone_move(seq: Sequence[Gene], bounds: Sequence[int], loaded: Sequence[bool],
-                     rng: random.Random, p_exception: float, max_tries: int = 10_000):
-    """Vecino al azar que respeta las zonas: (lista, límites, tipo de movimiento)."""
+                     rng: random.Random, p_exception: float, weights: Sequence[float] = (1.0, 1.0, 1.0),
+                     max_tries: int = 10_000):
+    """Vecino al azar que respeta las zonas: (lista, límites, tipo de movimiento).
+
+    Con probabilidad `p_exception` el movimiento es una excepción; si no, intercambio,
+    inserción o giro con pesos relativos `weights` (en ese orden; iguales por defecto).
+    """
     s = [(g[0], g[1]) for g in seq]
     n = len(s)
     zones = len(bounds) - 1
-    kind = EXCEPTION if (zones > 1 and rng.random() < p_exception) else rng.choice((SWAP, INSERT, ORIENT))
+    if zones > 1 and rng.random() < p_exception:
+        kind = EXCEPTION
+    elif weights[0] == weights[1] == weights[2]:
+        kind = rng.choice((SWAP, INSERT, ORIENT))          # así se reproducen las ejecuciones anteriores
+    else:
+        kind = rng.choices((SWAP, INSERT, ORIENT), weights=weights)[0]
     for _ in range(max_tries):
         i = rng.randrange(n)
         b = tuple(bounds)
@@ -122,13 +132,14 @@ def random_zone_move(seq: Sequence[Gene], bounds: Sequence[int], loaded: Sequenc
 
 
 def local_search_zones(ev: Evaluator, rng: random.Random, current: Evaluation, bounds: tuple[int, ...],
-                       max_fails: int, p_exception: float) -> tuple[Evaluation, tuple[int, ...]]:
+                       max_fails: int, p_exception: float,
+                       weights: Sequence[float] = (1.0, 1.0, 1.0)) -> tuple[Evaluation, tuple[int, ...]]:
     """Primera mejora con los movimientos por zonas; termina tras `max_fails` fallos seguidos."""
     _count(ev.stats, "busquedas_locales")
     loaded = placed_flags(current.sequence, current.placements)
     fails = 0
     while fails < max_fails:
-        seq, b, kind = random_zone_move(current.sequence, bounds, loaded, rng, p_exception)
+        seq, b, kind = random_zone_move(current.sequence, bounds, loaded, rng, p_exception, weights)
         res = ev.evaluate(seq)
         _count(ev.stats, "evaluaciones_bl")
         if is_better(res, current):
@@ -167,7 +178,8 @@ def perturb_zones(seq: Sequence[Gene], bounds: Sequence[int], loaded: Sequence[b
 
 
 def ils_zonas(ev: Evaluator, rng: random.Random, max_fails: int = 25, segment: int = 10,
-              p_exception: float = 0.1, jump: float = 2.0) -> None:
+              p_exception: float = 0.1, jump: float = 2.0,
+              w_swap: float = 1.0, w_insert: float = 1.0, w_orient: float = 2.5) -> None:
     """ILS por zonas de tamaño. Se ejecuta hasta que el marco común lanza StopSearch.
 
     Parámetros:
@@ -175,24 +187,30 @@ def ils_zonas(ev: Evaluator, rng: random.Random, max_fails: int = 25, segment: i
         segment: ruedas del tramo que baraja la perturbación (dentro de una zona).
         p_exception: probabilidad del movimiento de excepción (pasar una rueda a otra zona).
         jump: cociente de volumen entre tipos consecutivos a partir del cual empieza otro grupo.
+        w_swap, w_insert, w_orient: pesos relativos del intercambio, la inserción y el giro,
+            que se reparten la probabilidad que no es de la excepción. Por defecto (ajuste,
+            ronda 2): giro 50 %, intercambio e inserción 20 % cada uno.
     """
     if max_fails < 1:
         raise ValueError("max_fails debe ser al menos 1")
     if not 0 <= p_exception < 1:
         raise ValueError("p_exception debe estar entre 0 y 1")
+    weights = (w_swap, w_insert, w_orient)
+    if min(weights) < 0 or sum(weights) <= 0:
+        raise ValueError("Los pesos de los movimientos deben ser no negativos y no todos nulos")
     stats = ev.stats
     groups = size_groups(ev.instance, jump)
     stats["grupos"] = "/".join(",".join(g) for g in groups)
     bounds = initial_bounds(ev.instance, groups)
     current = ev.evaluate(initial_sequence(ev.instance, rng, "mayor_a_menor"))
     _count(stats, "evaluaciones_inicial")
-    current, bounds = local_search_zones(ev, rng, current, bounds, max_fails, p_exception)
+    current, bounds = local_search_zones(ev, rng, current, bounds, max_fails, p_exception, weights)
     while True:
         loaded = placed_flags(current.sequence, current.placements)
         candidate = ev.evaluate(perturb_zones(current.sequence, bounds, loaded, rng, segment))
         _count(stats, "perturbaciones")
         _count(stats, "evaluaciones_perturbacion")
-        candidate, cand_bounds = local_search_zones(ev, rng, candidate, bounds, max_fails, p_exception)
+        candidate, cand_bounds = local_search_zones(ev, rng, candidate, bounds, max_fails, p_exception, weights)
         if is_better(candidate, current):
             _count(stats, "aceptadas_mejor")
         elif is_not_worse(candidate, current):

@@ -1,0 +1,1006 @@
+{
+  "metaheuristic": "ils semilla 103",
+  "placements": [
+    {
+      "coord_x": 0.9559,
+      "coord_y": 0.9559,
+      "coord_z": 0.325,
+      "type": "R11",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 2.2668,
+      "coord_y": 1.0304,
+      "coord_z": 1.0304,
+      "type": "R12",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 3.6522,
+      "coord_y": 0.355,
+      "coord_z": 1.0304,
+      "type": "R12",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 5.713,
+      "coord_y": 1.0304,
+      "coord_z": 0.355,
+      "type": "R12",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 3.6522,
+      "coord_y": 1.065,
+      "coord_z": 1.0304,
+      "type": "R12",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 7.0984,
+      "coord_y": 1.0304,
+      "coord_z": 1.0304,
+      "type": "R12",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 3.6522,
+      "coord_y": 1.775,
+      "coord_z": 1.0304,
+      "type": "R12",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 5.713,
+      "coord_y": 1.0304,
+      "coord_z": 1.065,
+      "type": "R12",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 8.4838,
+      "coord_y": 0.355,
+      "coord_z": 1.0304,
+      "type": "R12",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 8.4838,
+      "coord_y": 1.065,
+      "coord_z": 1.0304,
+      "type": "R12",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 5.713,
+      "coord_y": 1.0304,
+      "coord_z": 1.775,
+      "type": "R12",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 8.4838,
+      "coord_y": 1.775,
+      "coord_z": 1.0304,
+      "type": "R12",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 0.9559,
+      "coord_y": 0.325,
+      "coord_z": 1.6059,
+      "type": "R11",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 10.4701,
+      "coord_y": 0.9559,
+      "coord_z": 0.325,
+      "type": "R11",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 0.3,
+      "coord_y": 1.451,
+      "coord_z": 1.451,
+      "type": "R10",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 10.4701,
+      "coord_y": 0.9559,
+      "coord_z": 0.975,
+      "type": "R11",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 11.751,
+      "coord_y": 0.9559,
+      "coord_z": 0.9559,
+      "type": "R11",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 10.4701,
+      "coord_y": 0.9559,
+      "coord_z": 1.625,
+      "type": "R11",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 10.4701,
+      "coord_y": 0.9559,
+      "coord_z": 2.275,
+      "type": "R11",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 12.401,
+      "coord_y": 0.9559,
+      "coord_z": 0.9559,
+      "type": "R11",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 13.051,
+      "coord_y": 0.9559,
+      "coord_z": 0.9559,
+      "type": "R11",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 12.3819,
+      "coord_y": 0.9559,
+      "coord_z": 2.2368,
+      "type": "R11",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 0.35595,
+      "coord_y": 2.0293,
+      "coord_z": 0.35595,
+      "type": "R5",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 0.9,
+      "coord_y": 1.451,
+      "coord_z": 1.451,
+      "type": "R10",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 1.5,
+      "coord_y": 1.451,
+      "coord_z": 1.451,
+      "type": "R10",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 0.536,
+      "coord_y": 1.186,
+      "coord_z": 2.4445,
+      "type": "R9",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 1.608,
+      "coord_y": 1.186,
+      "coord_z": 2.4445,
+      "type": "R9",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 5.2186,
+      "coord_y": 2.2533,
+      "coord_z": 0.536,
+      "type": "R9",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 2.460457624838,
+      "coord_y": 0.536,
+      "coord_z": 2.2533,
+      "type": "R9",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 2.165869753005,
+      "coord_y": 2.2533,
+      "coord_z": 0.536,
+      "type": "R9",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 2.597145324879,
+      "coord_y": 1.599249958759,
+      "coord_z": 2.252776225674,
+      "type": "R9",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 0.50625,
+      "coord_y": 2.3043,
+      "coord_z": 0.50625,
+      "type": "R7",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 5.110378259018,
+      "coord_y": 2.2533,
+      "coord_z": 1.602523349383,
+      "type": "R9",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 3.207695075256,
+      "coord_y": 2.3043,
+      "coord_z": 0.50625,
+      "type": "R7",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 6.088125444953,
+      "coord_y": 2.2533,
+      "coord_z": 1.16298445003,
+      "type": "R9",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 3.415367340773,
+      "coord_y": 0.953651169037,
+      "coord_z": 2.2183,
+      "type": "R7",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 4.246926654545,
+      "coord_y": 1.581977654442,
+      "coord_z": 2.251625104217,
+      "type": "R9",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 4.4816919598,
+      "coord_y": 0.536,
+      "coord_z": 2.3225,
+      "type": "R9",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 5.27015252771,
+      "coord_y": 1.262301545499,
+      "coord_z": 2.3225,
+      "type": "R9",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 6.058613095621,
+      "coord_y": 0.536,
+      "coord_z": 2.3225,
+      "type": "R9",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 6.294747111626,
+      "coord_y": 1.583463503485,
+      "coord_z": 2.2875,
+      "type": "R8",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 7.084409230288,
+      "coord_y": 0.853303253607,
+      "coord_z": 2.2875,
+      "type": "R8",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 7.321915496185,
+      "coord_y": 1.902250833713,
+      "coord_z": 2.162631138782,
+      "type": "R8",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 2.743294708125,
+      "coord_y": 2.3043,
+      "coord_z": 1.441273154263,
+      "type": "R8",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 3.815344098925,
+      "coord_y": 2.3043,
+      "coord_z": 1.35518972933,
+      "type": "R8",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 6.957650891138,
+      "coord_y": 2.2533,
+      "coord_z": 0.536,
+      "type": "R9",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 8.031399466061,
+      "coord_y": 2.3043,
+      "coord_z": 0.53775,
+      "type": "R8",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 7.321915496185,
+      "coord_y": 1.902250833713,
+      "coord_z": 2.477631138782,
+      "type": "R8",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 7.491367470063,
+      "coord_y": 2.3043,
+      "coord_z": 1.431227164401,
+      "type": "R7",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 8.069036084101,
+      "coord_y": 0.50625,
+      "coord_z": 2.2183,
+      "type": "R7",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 8.326438958104,
+      "coord_y": 1.518020607669,
+      "coord_z": 2.2183,
+      "type": "R8",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 8.533784199484,
+      "coord_y": 2.3043,
+      "coord_z": 1.48870206484,
+      "type": "R8",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 9.073816195604,
+      "coord_y": 2.3043,
+      "coord_z": 0.595224881184,
+      "type": "R7",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 9.325692462805,
+      "coord_y": 1.915755048588,
+      "coord_z": 2.172390488689,
+      "type": "R8",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 9.325692462805,
+      "coord_y": 1.915755048588,
+      "coord_z": 2.487390488689,
+      "type": "R8",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 9.577672828666,
+      "coord_y": 2.3043,
+      "coord_z": 1.473453065268,
+      "type": "R7",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 10.082399222699,
+      "coord_y": 2.0693,
+      "coord_z": 0.50625,
+      "type": "R7",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 10.586255855857,
+      "coord_y": 2.0693,
+      "coord_z": 1.384478184029,
+      "type": "R7",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 11.094895457968,
+      "coord_y": 2.0693,
+      "coord_z": 0.509011080579,
+      "type": "R7",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 11.630045784376,
+      "coord_y": 2.0693,
+      "coord_z": 1.405420656691,
+      "type": "R8",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 5.952297522473,
+      "coord_y": 2.2843,
+      "coord_z": 2.168098293321,
+      "type": "R6",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 9.016818227623,
+      "coord_y": 0.772613023692,
+      "coord_z": 2.196843439283,
+      "type": "R6",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 12.078914770731,
+      "coord_y": 2.0493,
+      "coord_z": 0.47825,
+      "type": "R6",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 12.078914770731,
+      "coord_y": 2.3243,
+      "coord_z": 0.47825,
+      "type": "R6",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 12.635064532405,
+      "coord_y": 2.0493,
+      "coord_z": 1.256446435735,
+      "type": "R6",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 12.313428762353,
+      "coord_y": 2.0493,
+      "coord_z": 2.157247568851,
+      "type": "R6",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 12.313428762353,
+      "coord_y": 2.3243,
+      "coord_z": 2.157247568561,
+      "type": "R6",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 12.635064534813,
+      "coord_y": 2.3243,
+      "coord_z": 1.256446434014,
+      "type": "R6",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 9.016818227623,
+      "coord_y": 0.772613023692,
+      "coord_z": 2.471843439283,
+      "type": "R6",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 13.4885,
+      "coord_y": 0.37195,
+      "coord_z": 0.37195,
+      "type": "R4",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 1.083674131423,
+      "coord_y": 2.0243,
+      "coord_z": 0.37195,
+      "type": "R4",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 3.338048482463,
+      "coord_y": 2.2593,
+      "coord_z": 2.129620478013,
+      "type": "R4",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 0.37195,
+      "coord_y": 2.09395,
+      "coord_z": 2.317263888761,
+      "type": "R4",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 1.306124209888,
+      "coord_y": 2.2493,
+      "coord_z": 0.31595,
+      "type": "R3",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 2.522794708125,
+      "coord_y": 2.2443,
+      "coord_z": 2.267351086422,
+      "type": "R2",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 1.099338729469,
+      "coord_y": 1.938088369926,
+      "coord_z": 2.356181623207,
+      "type": "R4",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 13.4885,
+      "coord_y": 1.11585,
+      "coord_z": 0.37195,
+      "type": "R4",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 1.828942069618,
+      "coord_y": 2.083230291958,
+      "coord_z": 2.320643875559,
+      "type": "R4",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 0.31595,
+      "coord_y": 2.03795,
+      "coord_z": 2.532263888761,
+      "type": "R3",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 7.934736084101,
+      "coord_y": 0.37195,
+      "coord_z": 2.4883,
+      "type": "R4",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 1.020688729469,
+      "coord_y": 1.859438369926,
+      "coord_z": 2.551181623207,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 13.4885,
+      "coord_y": 1.85975,
+      "coord_z": 0.37195,
+      "type": "R4",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 4.075563386411,
+      "coord_y": 2.2593,
+      "coord_z": 2.226877754038,
+      "type": "R4",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 3.255675163161,
+      "coord_y": 0.974180637477,
+      "coord_z": 2.4883,
+      "type": "R4",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 7.918790549381,
+      "coord_y": 1.21574208454,
+      "coord_z": 2.4883,
+      "type": "R4",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 4.971141125326,
+      "coord_y": 2.102638969114,
+      "coord_z": 2.256023349383,
+      "type": "R5",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 2.217757624838,
+      "coord_y": 0.2933,
+      "coord_z": 2.5283,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 4.056693751183,
+      "coord_y": 2.2643,
+      "coord_z": 0.35595,
+      "type": "R5",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 4.971141125326,
+      "coord_y": 2.102638969114,
+      "coord_z": 2.491023349383,
+      "type": "R5",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 3.424264154663,
+      "coord_y": 1.803439198487,
+      "coord_z": 2.1633,
+      "type": "R3",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 9.750087384868,
+      "coord_y": 2.0293,
+      "coord_z": 1.594742609967,
+      "type": "R5",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 12.8435,
+      "coord_y": 2.12252351366,
+      "coord_z": 0.35595,
+      "type": "R5",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 8.215350543501,
+      "coord_y": 1.880490594387,
+      "coord_z": 2.4933,
+      "type": "R5",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 13.0585,
+      "coord_y": 2.08382351366,
+      "coord_z": 0.31725,
+      "type": "R2",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 11.426,
+      "coord_y": 1.854346222722,
+      "coord_z": 2.060670656691,
+      "type": "R5",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 9.932099222699,
+      "coord_y": 2.3443,
+      "coord_z": 0.35595,
+      "type": "R5",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 13.4553,
+      "coord_y": 0.35595,
+      "coord_z": 2.122523512535,
+      "type": "R5",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 13.4553,
+      "coord_y": 1.053629290533,
+      "coord_z": 2.264104650761,
+      "type": "R5",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 13.4553,
+      "coord_y": 1.765529290533,
+      "coord_z": 1.988106778902,
+      "type": "R5",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 3.424264154663,
+      "coord_y": 1.803439198487,
+      "coord_z": 2.3683,
+      "type": "R3",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 1.193589245167,
+      "coord_y": 2.3093,
+      "coord_z": 0.914716602455,
+      "type": "R1",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 3.455522202825,
+      "coord_y": 0.31595,
+      "coord_z": 2.4783,
+      "type": "R3",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 13.2585,
+      "coord_y": 2.08252351366,
+      "coord_z": 0.31595,
+      "type": "R3",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 13.2535,
+      "coord_y": 2.138434068323,
+      "coord_z": 1.4276246016,
+      "type": "R2",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 2.015807514897,
+      "coord_y": 2.3293,
+      "coord_z": 1.888001341967,
+      "type": "R3",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 4.026876654545,
+      "coord_y": 1.361927654442,
+      "coord_z": 2.546625104217,
+      "type": "R3",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 13.4785,
+      "coord_y": 0.7439,
+      "coord_z": 0.950620551782,
+      "type": "R3",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 1.782354328952,
+      "coord_y": 2.019918084814,
+      "coord_z": 2.535643875559,
+      "type": "R3",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 4.571851664904,
+      "coord_y": 0.31595,
+      "coord_z": 1.967926023422,
+      "type": "R3",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 6.724949450292,
+      "coord_y": 2.3293,
+      "coord_z": 1.728911997269,
+      "type": "R3",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 7.100115496185,
+      "coord_y": 0.1025,
+      "coord_z": 1.963147373535,
+      "type": "R3",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 11.426,
+      "coord_y": 1.79486222504,
+      "coord_z": 2.280670656691,
+      "type": "R3",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 10.304900073663,
+      "coord_y": 2.3393,
+      "coord_z": 0.981136320644,
+      "type": "R4",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 13.4485,
+      "coord_y": 2.138434068323,
+      "coord_z": 1.4276246016,
+      "type": "R2",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 9.105192462805,
+      "coord_y": 0.0975,
+      "coord_z": 2.226239424701,
+      "type": "R2",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 2.31038366679,
+      "coord_y": 1.670450976707,
+      "coord_z": 2.542776225674,
+      "type": "R2",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 13.4935,
+      "coord_y": 1.4878,
+      "coord_z": 0.99764290191,
+      "type": "R5",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 2.402626952773,
+      "coord_y": 0.875188851337,
+      "coord_z": 2.5433,
+      "type": "R2",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 2.81946720224,
+      "coord_y": 0.396822404256,
+      "coord_z": 2.5433,
+      "type": "R2",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 6.1141763387,
+      "coord_y": 1.387438952729,
+      "coord_z": 2.5425,
+      "type": "R2",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 6.68657445933,
+      "coord_y": 1.113667802371,
+      "coord_z": 2.5425,
+      "type": "R2",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 10.421772395737,
+      "coord_y": 2.3393,
+      "coord_z": 1.715798195477,
+      "type": "R4",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 6.883345780621,
+      "coord_y": 0.31725,
+      "coord_z": 2.5425,
+      "type": "R2",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 13.4735,
+      "coord_y": 0.31725,
+      "coord_z": 1.418500897063,
+      "type": "R2",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 10.188548508396,
+      "coord_y": 2.0093,
+      "coord_z": 2.105575345149,
+      "type": "R2",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 13.4785,
+      "coord_y": 1.047243620799,
+      "coord_z": 1.504949206752,
+      "type": "R3",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 7.254915606083,
+      "coord_y": 0.831571024337,
+      "coord_z": 2.5425,
+      "type": "R2",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 10.604185936856,
+      "coord_y": 2.3243,
+      "coord_z": 0.31725,
+      "type": "R2",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 9.504942462805,
+      "coord_y": 0.2933,
+      "coord_z": 0.2933,
+      "type": "R1",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 3.401614154663,
+      "coord_y": 1.780789198487,
+      "coord_z": 2.5533,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 4.549201664904,
+      "coord_y": 0.2933,
+      "coord_z": 0.0825,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 6.491598256525,
+      "coord_y": 1.867359779186,
+      "coord_z": 2.5275,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 10.121424380584,
+      "coord_y": 2.15545239774,
+      "coord_z": 2.505325345149,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 10.707407265964,
+      "coord_y": 2.182352569005,
+      "coord_z": 2.400696328502,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 10.707407265964,
+      "coord_y": 2.182352569005,
+      "coord_z": 2.565696328502,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 6.011591299863,
+      "coord_y": 2.1433,
+      "coord_z": 0.2933,
+      "type": "R1",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 10.981258967918,
+      "coord_y": 2.3443,
+      "coord_z": 1.250166163155,
+      "type": "R5",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 13.2385,
+      "coord_y": 2.114484068323,
+      "coord_z": 2.037704678311,
+      "type": "R1",
+      "orientation": "parallel_to_end"
+    },
+    {
+      "coord_x": 1.631157623838,
+      "coord_y": 0.2933,
+      "coord_z": 2.564672322735,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 10.846475141417,
+      "coord_y": 2.147051709658,
+      "coord_z": 2.14188812078,
+      "type": "R1",
+      "orientation": "flat"
+    },
+    {
+      "coord_x": 11.70913132006,
+      "coord_y": 2.3393,
+      "coord_z": 1.243821838308,
+      "type": "R4",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 11.223651949003,
+      "coord_y": 2.3443,
+      "coord_z": 0.580802840613,
+      "type": "R5",
+      "orientation": "parallel_to_side"
+    },
+    {
+      "coord_x": 6.011591299863,
+      "coord_y": 2.3083,
+      "coord_z": 0.2933,
+      "type": "R1",
+      "orientation": "parallel_to_side"
+    }
+  ]
+}

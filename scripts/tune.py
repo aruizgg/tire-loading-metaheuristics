@@ -33,7 +33,7 @@ import inspect
 import json
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -156,13 +156,17 @@ class Config:
 
 
 def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int], patience: int, workers: int,
-                max_evaluations: int = MAX_EVALUATIONS, folder: str = "ajuste") -> None:
+                max_evaluations: int = MAX_EVALUATIONS, folder: str = "ajuste", stop_after: float | None = None) -> None:
     """Ejecuta varias configuraciones con las mismas semillas, compartiendo los procesos.
 
     Las ejecuciones se reparten por semilla (todas las configuraciones de la semilla 100,
     después las de la 101...), así que las configuraciones avanzan a la par. Cada ejecución
     depende solo de su semilla y sus parámetros: el resultado es el mismo que lanzándolas
     por separado.
+
+    Con `stop_after` (minutos), pasado ese tiempo no se empiezan ejecuciones nuevas: se
+    terminan las que están en marcha y el programa acaba. Las semillas terminadas quedan en
+    el fichero parcial, y al relanzar el mismo comando se continúa desde ahí.
     """
     state = {name: Config(algorithm, name, params, patience, max_evaluations, folder) for name, params in configs}
     for cfg in state.values():
@@ -171,11 +175,29 @@ def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int
     jobs = [(name, (algorithm, s, patience, max_evaluations, cfg.params))
             for s in seeds for name, cfg in state.items() if s not in cfg.done]
     t0 = time.perf_counter()
+    stopped = False
+    queue = iter(jobs)
     try:
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            futures = {ex.submit(run_one, job): name for name, job in jobs}
-            for fut in as_completed(futures):
-                cfg = state[futures[fut]]
+            futures = {}
+
+            def submit_next() -> None:
+                job = next(queue, None)
+                if job is not None:
+                    futures[ex.submit(run_one, job[1])] = job[0]
+
+            for _ in range(workers):                     # solo tantas ejecuciones en marcha como procesos
+                submit_next()
+            while futures:
+                done, _ = wait(futures, return_when=FIRST_COMPLETED)
+                fut = done.pop()
+                cfg = state[futures.pop(fut)]
+                if stop_after and not stopped and time.perf_counter() - t0 > 60 * stop_after:
+                    stopped = True
+                    print(f"  --stop-after: no se empiezan más ejecuciones; "
+                          f"relanza el mismo comando para continuar", flush=True)
+                if not stopped:
+                    submit_next()
                 row, solution = fut.result()
                 cfg.add(row, solution)
                 label = f"{cfg.name} " if len(state) > 1 else ""
@@ -191,7 +213,7 @@ def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int
 
 def cmd_run(args):
     run_configs(args.algorithm, [(args.name, parse_params(args.set))], args.seeds, args.patience, args.workers,
-                args.max_evaluations, args.folder)
+                args.max_evaluations, args.folder, args.stop_after)
 
 
 def cmd_runmany(args):
@@ -199,7 +221,8 @@ def cmd_runmany(args):
     names = [name.lower() for name, _ in configs]           # Windows no distingue mayúsculas en los ficheros
     if len(set(names)) != len(names):
         sys.exit("Hay configuraciones con el mismo nombre")
-    run_configs(args.algorithm, configs, args.seeds, args.patience, args.workers, args.max_evaluations, args.folder)
+    run_configs(args.algorithm, configs, args.seeds, args.patience, args.workers, args.max_evaluations, args.folder,
+                args.stop_after)
 
 
 def load_config(path):
@@ -248,6 +271,8 @@ def add_common(p):
     p.add_argument("--max-evaluations", type=int, default=MAX_EVALUATIONS,
                    help=f"tope de evaluaciones ({MAX_EVALUATIONS} por defecto)")
     p.add_argument("--folder", default="ajuste", help="subcarpeta de results/<algoritmo>/ (ajuste por defecto)")
+    p.add_argument("--stop-after", type=float, default=None, metavar="MINUTOS",
+                   help="no empezar ejecuciones nuevas pasados estos minutos (se continúa al relanzar)")
 
 
 def main():

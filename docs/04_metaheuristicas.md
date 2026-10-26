@@ -78,7 +78,7 @@ El ILS trabaja con la lista común, pero organizada en **zonas de ruedas de tama
 |---|---|---|---|
 | **Zonas** | Una por grupo de tamaño. Los grupos se calculan con los saltos de volumen entre tipos (ver abajo): R10–R12, R6–R9 y R1–R5. | salto ×2 | — |
 | **Solución inicial** | La común (de mayor a menor): cada zona empieza con su grupo. | — | — |
-| **Búsqueda local** | Primera mejora: se prueba un vecino al azar y, si mejora, se acepta y se sigue desde él. Termina tras *K* vecinos seguidos sin mejora. Movimientos: giro de cualquier rueda; intercambio e inserción dentro de la zona; excepción: pasar una rueda a otra zona. | *K* = 25 (ronda 1); excepción 10 % (el resto, a partes iguales) | *K*; probabilidad de excepción |
+| **Búsqueda local** | Primera mejora: se prueba un vecino al azar y, si mejora, se acepta y se sigue desde él. Termina tras *K* vecinos seguidos sin mejora. Movimientos: giro de cualquier rueda; intercambio e inserción dentro de la zona; excepción: pasar una rueda a otra zona. | *K* = 25 (ronda 1); excepción 10 %, giro 50 %, intercambio e inserción 20 % cada uno (ronda 2) | *K*; probabilidad de cada movimiento |
 | **Perturbación** | Barajar un tramo dentro de una zona y sortear de nuevo sus orientaciones. | 10 ruedas | Largo del tramo |
 | **Aceptación** | Mejor o igual. | — | — |
 
@@ -92,13 +92,15 @@ El ILS trabaja con la lista común, pero organizada en **zonas de ruedas de tama
 
 **Valor de *K*.** Está ligado a la parada común: tras la última mejora, el ILS solo tiene unas 500 evaluaciones antes de pararse, así que caben unas 500 / *K* perturbaciones: unas 19 con *K* = 25 y unas 10 con *K* = 50. Se eligió *K* = 25 en el ajuste (ronda 1).
 
+**Más giros que intercambios e inserciones.** El giro es el movimiento más barato: cambia una sola rueda y, si está al final de la carga, recoloca muy poco. En el ajuste, con los tres movimientos a partes iguales, el giro ya producía la mitad de las mejoras de la búsqueda local; al darle el 50 % de los intentos, la búsqueda sigue mejorando durante más tiempo (ronda 2).
+
 **Perturbación.** Barajar un tramo de 10 ruedas dentro de una zona es un cambio importante que conserva el principio de la carga hasta el tramo y la estructura por zonas. Sortear de nuevo las orientaciones del tramo añade un salto en las orientaciones, que la búsqueda local solo cambia de una en una. El tramo empieza en una rueda cargada elegida al azar.
 
 **Aceptación: mejor o igual.** Es el criterio estándar del ILS. Aceptar los empates permite moverse entre soluciones distintas con el mismo aprovechamiento, que son frecuentes porque muchos cambios no alteran qué ruedas entran.
 
 ### Implementación
 
-Código en `src/tire_loading/ils_zonas.py` (función `ils_zonas`, registrada en `scripts/tune.py` como `ils`). Parámetros: `max_fails` (*K*), `segment` (largo del tramo), `p_exception` (probabilidad de la excepción) y `jump` (salto de volumen que separa los grupos). Detalles que fija la implementación:
+Código en `src/tire_loading/ils_zonas.py` (función `ils_zonas`, registrada en `scripts/tune.py` como `ils`). Parámetros: `max_fails` (*K*), `segment` (largo del tramo), `p_exception` (probabilidad de la excepción), `jump` (salto de volumen que separa los grupos) y `w_swap`, `w_insert`, `w_orient` (pesos relativos del intercambio, la inserción y el giro cuando no toca la excepción; por defecto 1, 1 y 2,5). Detalles que fija la implementación:
 
 - **Límites de las zonas.** Forman parte de la solución: la excepción los desplaza una posición y la búsqueda local y la perturbación los respetan.
 - **Cambios inútiles.** Se descartan los movimientos y perturbaciones que seguro no alteran la carga (`moves.is_neutral`), como en el diseño común.
@@ -136,3 +138,36 @@ Criterio de elección: una variante sustituye a la configuración de referencia 
 | k100 | 100 | 72,21 | 0,44 | 72,12 | 0,67 | 71,48 | 73,10 | 1 503 | 5,2 | 9 / 10 | −0,04 | 0,36 | 0,72 |
 
 Ninguna variante es significativamente distinta de la referencia. Por el desempate se elige **K = 25**: tiene la mejor mediana y la menor dispersión, además de la mejor media, el mejor peor caso y la mejor carga de la ronda (73,99 %). Hace tres veces más perturbaciones y gasta más evaluaciones (1 813 de media frente a 1 463), porque sigue encontrando mejoras durante más tiempo. **K = 25 pasa a ser la referencia** de las rondas siguientes (`results/ils/ajuste/ils_k25.csv`) y el valor por defecto de `ils_zonas`.
+
+**Ronda 2: probabilidad de cada movimiento** (*K* = 25, tramo de 10, semillas 100–119; referencia *K* = 25). Fuera de la excepción, los movimientos se eligen con pesos (`w_swap`, `w_insert`, `w_orient`); en la referencia los tres pesan igual (30 % cada uno con la excepción al 10 %).
+
+| Configuración | Excepción | Giro / intercambio / inserción | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Mejores / peores semillas | Δ mediana vs k25 (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| k25 | 10 % | 30 / 30 / 30 % | 72,58 | 0,58 | 72,43 | 0,67 | 71,83 | 73,99 | 1 813 | — | — | — | — |
+| exc0 | 0 % | 33 / 33 / 33 % | 72,71 | 0,56 | 72,77 | 0,72 | 71,67 | 73,92 | 1 878 | 16 / 4 | +0,21 | 0,048 | 0,15 |
+| exc20 | 20 % | 27 / 27 / 27 % | 72,30 | 0,66 | 72,42 | 0,63 | 70,92 | 73,75 | 1 424 | 10 / 10 | −0,04 | 0,31 | 0,31 |
+| giro50 | 10 % | 50 / 20 / 20 % | 72,82 | 0,49 | 72,82 | 0,41 | 71,33 | 73,77 | 2 092 | 15 / 5 | +0,29 | 0,076 | 0,15 |
+
+Ninguna variante es significativamente mejor tras la corrección de Holm. Por el desempate se elige **giro50**: mejor mediana y menor dispersión de la ronda, y también la mejor media. En la referencia, el giro producía el 51 % de las mejoras de la búsqueda local con el 30 % de los intentos; en giro50 produce el 70 % y la búsqueda sigue encontrando mejoras durante más tiempo (2 092 evaluaciones de media frente a 1 813). La excepción solo aporta el 6 % de las mejoras: subirla al 20 % empeora la media y adelanta la parada. 52 de las 60 ejecuciones de esta ronda se hicieron en otra máquina; los resultados no dependen de la máquina (se comprobó que una misma semilla da la misma solución), pero los tiempos no son comparables con los de otras rondas. **giro50 pasa a ser la referencia** (`results/ils/ajuste/ils_giro50.csv`) y el valor por defecto de `ils_zonas`.
+
+**Ronda 3: combinaciones** (*K* = 25, tramo de 10, semillas 100–119; referencia giro50).
+
+| Configuración | Excepción | Giro / intercambio / inserción | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Mejores / peores semillas | Δ mediana vs giro50 (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| giro50 | 10 % | 50 / 20 / 20 % | 72,82 | 0,49 | 72,82 | 0,41 | 71,33 | 73,77 | 2 092 | — | — | — | — |
+| giro50_exc0 | 0 % | 50 / 25 / 25 % | 72,67 | 0,53 | 72,66 | 0,82 | 71,60 | 73,45 | 1 765 | 8 / 12 | −0,16 | 0,33 | 0,66 |
+| giro70 | 10 % | 70 / 10 / 10 % | 72,91 | 0,55 | 72,96 | 0,99 | 72,04 | 73,90 | 1 527 | 11 / 9 | +0,11 | 0,57 | 0,66 |
+
+Ninguna variante es significativamente distinta. Quitar la excepción, que en la ronda 2 apuntaba a mejorar, empeora cuando el giro ya es alto. giro70 tiene algo mejor la mediana pero más del doble de dispersión, y se estanca antes: con el giro al 70 %, el intercambio y la inserción casi dejan de aportar mejoras (10 % entre los dos). Como la diferencia de mediana es muy pequeña y el criterio prima la regularidad, **se mantiene giro50**.
+
+**Ronda 4: largo del tramo** (*K* = 25, giro 50 %, excepción 10 %, semillas 100–119; referencia giro50, tramo de 10).
+
+| Configuración | Tramo | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Perturbaciones (media) | Empates aceptados (media) | Mejores / peores semillas | Δ mediana vs giro50 (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| giro50 | 10 | 72,82 | 0,49 | 72,82 | 0,41 | 71,33 | 73,77 | 2 092 | 37,4 | 3,7 | — | — | — | — |
+| tramo5 | 5 | 72,67 | 0,45 | 72,78 | 0,37 | 71,49 | 73,21 | 1 782 | 34,5 | 6,5 | 9 / 11 | −0,03 | 0,35 | 0,35 |
+| tramo20 | 20 | 72,61 | 0,46 | 72,56 | 0,49 | 71,68 | 73,76 | 1 543 | 23,4 | 0,8 | 6 / 14 | −0,27 | 0,048 | 0,097 |
+
+Ninguna variante es significativamente mejor; **se mantiene el tramo de 10**, que tiene la mejor mediana y la mejor media. Con 20 ruedas la perturbación aleja demasiado la solución: casi nunca vuelve a un óptimo igual de bueno (0,8 empates aceptados por ejecución) y empeora en 14 de las 20 semillas. Con 5, la búsqueda acepta muchos más empates y se mueve sobre todo entre soluciones equivalentes.
+
+**Configuración final del ILS:** *K* = 25, excepción 10 %, giro 50 %, intercambio e inserción 20 % cada uno, tramo de 10 y grupos por saltos de volumen ×2 (los valores por defecto de `ils_zonas`). El salto de volumen no se ajustó: los dos saltos de los datos (×3,5 y ×2,0) destacan claramente sobre los demás (×1,5 como mucho), así que los grupos vienen dados por los propios datos. Esfuerzo de ajuste: 4 rondas, 9 configuraciones además de la base, 20 semillas cada una (200 ejecuciones).
