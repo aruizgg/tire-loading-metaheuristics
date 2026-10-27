@@ -171,3 +171,20 @@ Ninguna variante es significativamente distinta. Quitar la excepción, que en la
 Ninguna variante es significativamente mejor; **se mantiene el tramo de 10**, que tiene la mejor mediana y la mejor media. Con 20 ruedas la perturbación aleja demasiado la solución: casi nunca vuelve a un óptimo igual de bueno (0,8 empates aceptados por ejecución) y empeora en 14 de las 20 semillas. Con 5, la búsqueda acepta muchos más empates y se mueve sobre todo entre soluciones equivalentes.
 
 **Configuración final del ILS:** *K* = 25, excepción 10 %, giro 50 %, intercambio e inserción 20 % cada uno, tramo de 10 y grupos por saltos de volumen ×2 (los valores por defecto de `ils_zonas`). El salto de volumen no se ajustó: los dos saltos de los datos (×3,5 y ×2,0) destacan claramente sobre los demás (×1,5 como mucho), así que los grupos vienen dados por los propios datos. Esfuerzo de ajuste: 4 rondas, 9 configuraciones además de la base, 20 semillas cada una (200 ejecuciones).
+
+### ILS: resultado final
+
+Configuración final (valores por defecto de `ils_zonas`) con las semillas de la comparación (0–29) y la parada común; `results/ils/comparacion/ils_final.csv`, generado con `python scripts/tune.py run ils final --seeds 0 1 … 29 --folder comparacion`.
+
+| Medida | Final (semillas 0–29) | Ajuste (giro50, semillas 100–119) |
+|---|---|---|
+| Media | 72,84 % | 72,82 % |
+| Desviación típica | 0,48 | 0,49 |
+| Mediana | 72,84 % | 72,82 % |
+| Rango intercuartílico | 0,58 | 0,41 |
+| Mínimo – máximo | 71,85 – 74,03 % | 71,33 – 73,77 % |
+| Ruedas cargadas (media) | 140,8 (132–148) | 140,1 |
+| Evaluaciones (media) | 1 676 (mejor solución en la 1 176) | 2 092 (en la 1 592) |
+
+Las 30 ejecuciones son factibles y terminan por estancamiento; cada una tarda unos 35 minutos. El resultado con semillas nuevas coincide con el del ajuste (intervalo de confianza del 95 % de la media: 72,67–73,02 %), así que el ajuste no se adaptó a las semillas 100–119. Sobre la solución inicial de mayor a menor (68,57 % de media), el ILS gana 4,28 puntos. La mejor carga es la de la semilla 7, con un 74,03 % (`results/ils/comparacion/ils_final_mejor_semilla7_visor.json`).
+
