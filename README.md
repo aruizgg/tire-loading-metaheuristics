@@ -11,7 +11,7 @@ data/tires.json                 Instance: truck dimensions and tire inventory
 docs/01_modelo.md               Mathematical model (Spanish)
 docs/02_decodificador.md        Decoder design (Spanish)
 docs/03_marco_experimental.md   Common experimental framework and fair comparison (Spanish)
-docs/04_metaheuristicas.md      Common design of the metaheuristics and ILS design (Spanish)
+docs/04_metaheuristicas.md      Common design of the metaheuristics, ILS and VND design (Spanish)
 docs/herramientas.md            How to use the scripts and modules (Spanish)
 src/tire_loading/
     instance.py                 Sets and parameters (tire types, volumes, truck)
@@ -23,6 +23,7 @@ src/tire_loading/
     random_search.py            Random search baseline (minimal example of the framework)
     ils_zonas.py                Iterated Local Search by size zones (the ILS; `ils` in tune.py)
     ils.py                      ILS without zones (discarded) and shared helpers
+    vnd.py                      Variable Neighborhood Descent (B-VND, P-VND, C-VND, U-VND and RVND variants)
 scripts/make_test_json.py       Test file to check origin and orientations in the viewer
 scripts/random_solution.py      Random feasible solutions to validate the geometry in the viewer
 scripts/run_one.py              Single run of an algorithm (results/<algorithm>/pruebas/)

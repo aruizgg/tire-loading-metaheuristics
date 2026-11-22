@@ -112,7 +112,79 @@ Código en `src/tire_loading/ils_zonas.py` (función `ils_zonas`, registrada en 
 
 ---
 
-## 3. Ajuste de parámetros
+## 3. Variable Neighbourhood Descent (VND)
+
+### Idea
+
+Un mínimo local lo es respecto a un entorno: una solución que ningún vecino de un entorno mejora puede tener vecinos mejores en otro. El VND usa varios entornos *N*₁, …, *N*ₖₘₐₓ, ordenados de menor a mayor, y cambia de entorno de forma determinista cuando el actual deja de mejorar:
+
+```
+x = solución_inicial
+k = 1
+mientras k ≤ kmax:
+    x' = vecino de x en N_k que mejora
+    si existe:  x = x', k = 1        (volver al primer entorno)
+    si no:      k = k + 1            (pasar al siguiente)
+devolver x                           (mínimo local respecto a todos los entornos)
+```
+
+A diferencia del ILS, no tiene perturbación ni criterio de aceptación: solo baja, y termina en un mínimo local común a todos los entornos (Duarte et al., 2018).
+
+### Diseño
+
+| Componente | Decisión | Valor base | Para el ajuste |
+|---|---|---|---|
+| **Zonas** | Las del ILS: R10–R12, R6–R9 y R1–R5 (saltos de volumen ×2). El intercambio y la inserción no mezclan zonas. | salto ×2 | — |
+| **Solución inicial** | La común (de mayor a menor). Con la misma semilla es la misma lista que en el ILS. | — | — |
+| **Entornos** | *N*₁ giro, *N*₂ intercambio dentro de la zona, *N*₃ inserción dentro de la zona, *N*₄ excepción (pasar una rueda a otra zona). | los cuatro, en ese orden | Qué entornos y en qué orden |
+| **Exploración de un entorno** | Primera mejora: todos los vecinos en orden aleatorio, sin repetir; se acepta el primero estrictamente mejor. | primera mejora | Primera o mejor mejora |
+| **Cambio de entorno** | B-VND: tras una mejora se vuelve a *N*₁; sin mejora se pasa al siguiente. | B-VND | B-VND, P-VND, C-VND, U-VND, RVND |
+| **Fin** | Mínimo local de todos los entornos, o la parada común si llega antes. | — | — |
+
+**Tamaño de los entornos** (lista inicial de mayor a menor, zonas de 45, 60 y 75 ruedas):
+
+| Entorno | Movimiento | Vecinos | Que pueden alterar la carga (semilla 100) |
+|---|---|---|---|
+| *N*₁ | Giro: cambiar la orientación de una rueda por una de las otras dos | 360 | 319 |
+| *N*₂ | Intercambio de dos ruedas de la misma zona | 5 535 | 4 836 |
+| *N*₃ | Inserción en otra posición de la misma zona (sin la posición contigua, que es un intercambio) | 10 716 | 10 046 |
+| *N*₄ | Excepción: pasar una rueda a cualquier hueco de otra zona | 21 510 | 21 424 |
+
+**Orden de los entornos: de menor a mayor.** Es el orden habitual del VND: los entornos pequeños se recorren enteros en pocas evaluaciones y los grandes solo se usan cuando los pequeños ya no mejoran. Coincide además con lo aprendido en el ajuste del ILS: el giro es el movimiento que más mejoras produce (el 70 % en la configuración final), y la excepción, el que menos.
+
+**Por qué zonas.** Por el mismo motivo que en el ILS: los intercambios e inserciones que mezclan ruedas grandes y pequeñas al principio de la lista recolocan casi todo el camión y casi nunca mejoran. En el VND pesa todavía más, porque un entorno se recorre entero: sin zonas, el intercambio tendría 16 110 vecinos en lugar de 5 535. Con `jump` muy grande hay una sola zona, y los entornos son los movimientos comunes sin zonas.
+
+**Primera mejora en orden aleatorio.** La regla práctica de la literatura recomienda la mejor mejora cuando la solución inicial es voraz, como la nuestra, pero con evaluaciones de cerca de 1 s no es viable: un solo paso de mejor mejora en *N*₁ cuesta unas 320 evaluaciones, así que el tope de 5 000 permitiría unos 15 pasos. Con primera mejora, el orden importa, y se recorre al azar para no favorecer ninguna parte de la lista. Los vecinos se recorren **sin repetir**: si se termina un entorno sin mejora, la solución es de verdad un mínimo local respecto a él. Esta es la diferencia con la búsqueda local del ILS, que prueba vecinos al azar (con repetición) y se detiene tras *K* fallos.
+
+**Cambios inútiles.** Como en el diseño común, se saltan los vecinos que seguro dan la misma carga (`moves.is_neutral`). No gastan evaluación.
+
+**Variantes del cambio de entorno.** Todas terminan cuando ningún entorno mejora la solución:
+
+| Variante | Tras una mejora | Sin mejora |
+|---|---|---|
+| B-VND (`basico`) | vuelve a *N*₁ | pasa a *N*ₖ₊₁ |
+| P-VND (`pipe`) | sigue en *N*ₖ | pasa a *N*ₖ₊₁ (circular) |
+| C-VND (`ciclico`) | pasa a *N*ₖ₊₁ (circular) | pasa a *N*ₖ₊₁ (circular) |
+| U-VND (`union`) | un único entorno, la unión de todos, recorrido en orden aleatorio | — |
+| RVND (`aleatorio`) | vuelven a estar todos los entornos | se descarta *N*ₖ y se elige otro al azar entre los que quedan |
+
+En P-VND y C-VND el recorrido es circular y terminan tras *k*ₘₐₓ entornos seguidos sin mejora, para que el resultado sea también un mínimo local de todos los entornos. El RVND es el de Penna, Subramanian y Ochi (2013).
+
+**Interacción con la parada común.** El VND solo puede mejorar la mejor solución, así que el contador de la parada (500 evaluaciones sin mejora) cuenta las evaluaciones desde su último paso de mejora. Recorrer *N*₁ entero sin mejora cuesta unas 320 evaluaciones, y quedan unas 180 para buscar en *N*₂, que tiene unos 5 000 vecinos. Con el B-VND, lo normal será que la ejecución termine por la parada común mientras recorre *N*₂, sin llegar a *N*₃ ni a *N*₄. Si el VND llega a un mínimo local de todos sus entornos antes de la parada común, termina ahí (motivo de parada «fin del algoritmo»): el VND puro no tiene forma de salir de él. Por eso, el orden de los entornos y la variante son los parámetros principales del ajuste.
+
+### Implementación
+
+Código en `src/tire_loading/vnd.py` (función `vnd`, registrada en `scripts/tune.py` como `vnd`). Parámetros: `neighborhoods` (entornos en orden, separados por comas, de entre `orient`, `swap`, `insert` y `exception`), `variant` (`basico`, `pipe`, `ciclico`, `union` o `aleatorio`), `search` (`primera` o `mejor`) y `jump` (salto de volumen que separa los grupos, como en el ILS). Detalles que fija la implementación:
+
+- **Límites de las zonas.** Forman parte de la solución, como en el ILS: la excepción los desplaza una posición.
+- **Empates.** Un vecino igual de bueno no se acepta: el VND solo se mueve a soluciones estrictamente mejores.
+- **Mejor mejora.** Con `search="mejor"` se evalúa el entorno entero; si la parada común llega a mitad del recorrido, la mejor solución ya la ha guardado el `Evaluator`.
+- **Registro.** En `stats` de cada ejecución se guardan los grupos y los entornos, cuántas veces se exploró cada entorno (`exploraciones_<entorno>`) y cuántas se recorrió entero sin mejora (`agotados_<entorno>`), las evaluaciones y las mejoras por tipo de movimiento, los límites de las zonas de la solución actual y, si el VND termina por sí solo, `minimo_local_de_todos`.
+- **Piezas reutilizables.** `neighborhood_moves` (todos los movimientos de un entorno), `apply_zone_move`, `explore` (un entorno, por primera o mejor mejora) y `change_neighborhoods` (el cambio de entorno de cada variante), que se puede usar como búsqueda local dentro de otra metaheurística (ILS + VND).
+
+---
+
+## 4. Ajuste de parámetros
 
 Procedimiento común a las tres metaheurísticas:
 

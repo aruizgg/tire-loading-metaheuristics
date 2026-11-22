@@ -45,6 +45,7 @@ Ejecuta un algoritmo con una semilla y el criterio de parada común, muestra el 
 python scripts/run_one.py ils --seed 100                                   # parámetros por defecto
 python scripts/run_one.py ils --seed 100 --set max_fails=25 segment=20     # cambiando parámetros
 python scripts/run_one.py ils --seed 100 --patience 50                     # parada más corta, para probar
+python scripts/run_one.py vnd --seed 100 --set variant=aleatorio            # el VND, con orden aleatorio de entornos (RVND)
 ```
 
 | Opción | Por defecto | Significado |
@@ -64,6 +65,7 @@ Ejecuta una configuración de un algoritmo con las semillas de ajuste (100–119
 ```
 python scripts/tune.py run random base                             # parámetros por defecto
 python scripts/tune.py run ils k25 --set max_fails=25              # cambiando un parámetro
+python scripts/tune.py run vnd base --workers 10                    # el VND con sus valores por defecto
 python scripts/tune.py runmany ils --config tramo5 segment=5 --config tramo20 segment=20 --workers 10   # varias a la vez
 python scripts/tune.py summary ils --ref base                      # tabla comparativa (y <algoritmo>_ajuste_resumen.md)
 ```
@@ -79,7 +81,7 @@ python scripts/tune.py summary ils --ref base                      # tabla compa
 | `--folder` | `ajuste` | Subcarpeta de `results/<algoritmo>/` (también en `summary`) |
 | `--stop-after` | — | Minutos tras los que no se empiezan ejecuciones nuevas (las que están en marcha terminan). Sirve para partir una ronda larga en tandas: se relanza el mismo comando y continúa donde lo dejó |
 
-Cada ejecución tarda del orden de 15–35 minutos con un solo proceso (unos 40 de media con 10 en paralelo, porque se reparten el procesador), así que conviene usar tantos procesos como núcleos tenga el ordenador (`--workers`); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<algoritmo>_<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Con `runmany`, varias configuraciones comparten los mismos procesos, así que no quedan procesadores parados mientras terminan las últimas semillas de cada una; los resultados son idénticos a lanzarlas por separado. Para añadir un algoritmo (SA, VND), regístralo en el diccionario `ALGORITHMS` del script.
+Cada ejecución tarda del orden de 15–35 minutos con un solo proceso (unos 40 de media con 10 en paralelo, porque se reparten el procesador), así que conviene usar tantos procesos como núcleos tenga el ordenador (`--workers`); el script muestra una línea por semilla al terminar. **Si el proceso se corta**, las semillas terminadas no se pierden: se guardan al momento en `<algoritmo>_<nombre>.partial.jsonl` y, al relanzar el mismo comando, se reutilizan y solo se ejecutan las que faltan. Con `runmany`, varias configuraciones comparten los mismos procesos, así que no quedan procesadores parados mientras terminan las últimas semillas de cada una; los resultados son idénticos a lanzarlas por separado. Para añadir un algoritmo (SA), regístralo en el diccionario `ALGORITHMS` del script.
 
 ---
 
@@ -118,6 +120,7 @@ Para importarlos desde un script de `scripts/`, añade antes `src` al path, como
 | `framework.py` | Marco común de las metaheurísticas. `Evaluator(instancia, patience=500, max_evaluations=5000)` evalúa soluciones con `evaluate(secuencia)`, cuenta las evaluaciones, lanza `StopSearch` cuando pasan `patience` evaluaciones seguidas sin mejora (o al llegar al tope) y guarda la mejor solución (`best`), la evaluación y el tiempo en que se encontró (`last_improvement`, `time_to_best`) y la curva de convergencia (`history`: evaluación, aprovechamiento y segundos de cada mejora). `run_algorithm(nombre, algoritmo, instancia, seed, patience=500, **parámetros)` ejecuta un algoritmo y devuelve un `RunRecord` con los datos del apartado 10 (`to_row()` para el CSV, `save()` para guardar la ejecución completa). `full_inventory()` lista las 180 unidades. |
 | `random_search.py` | Búsqueda aleatoria: ejemplo mínimo de algoritmo para el marco y línea base de comparación. |
 | `ils_zonas.py` | **El ILS** (`04_metaheuristicas.md`, apartado 2), registrado en `scripts/tune.py` como `ils`: `ils_zonas(ev, rng, max_fails=25, segment=10, p_exception=0.1, jump=2.0, w_swap=1.0, w_insert=1.0, w_orient=2.5)`, con `max_fails` = *K* (vecinos seguidos sin mejora con los que termina la búsqueda local), `segment` = ruedas del tramo que baraja la perturbación, `p_exception` = probabilidad del movimiento que pasa una rueda a otra zona y `jump` = salto de volumen que separa los grupos de tamaño y `w_swap`, `w_insert`, `w_orient` = pesos relativos del intercambio, la inserción y el giro cuando no toca la excepción (por defecto, giro 50 % e intercambio e inserción 20 % cada uno; un peso 0 quita ese movimiento). Piezas: `size_groups`, `random_zone_move`, `local_search_zones` y `perturb_zones`. |
+| `vnd.py` | **El VND** (`04_metaheuristicas.md`, apartado 3), registrado en `scripts/tune.py` como `vnd`: `vnd(ev, rng, neighborhoods="orient,swap,insert,exception", variant="basico", search="primera", jump=2.0)`, con `neighborhoods` = entornos en orden (giro, intercambio e inserción dentro de la zona, y excepción), `variant` = cambio de entorno (`basico`, `pipe`, `ciclico`, `union` o `aleatorio` = RVND), `search` = primera o mejor mejora y `jump` = salto de volumen de los grupos de tamaño, como en el ILS. Piezas: `neighborhood_moves`, `apply_zone_move`, `explore` y `change_neighborhoods`. |
 | `ils.py` | Versión del ILS sin zonas (descartada; no está registrada en `tune.py`). `ils_zonas` reutiliza de aquí `is_better` e `is_not_worse`. |
 | `io_json.py` | `save_solution(ruta, nombre, placements)` y `load_solution(ruta, instancia)` leen y escriben el formato JSON del enunciado. `ORIGIN_OFFSET` permite cambiar el origen. |
 

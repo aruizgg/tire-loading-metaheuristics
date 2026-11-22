@@ -10,6 +10,8 @@ Uso:
   python scripts/tune.py run random base
   python scripts/tune.py run ils base
   python scripts/tune.py run ils k25 --set max_fails=25
+  python scripts/tune.py run vnd base
+  python scripts/tune.py run vnd rvnd --set variant=aleatorio
 
   # varias configuraciones a la vez, compartiendo los procesos (no quedan procesadores
   # parados mientras terminan las últimas semillas de una configuración)
@@ -46,10 +48,12 @@ from tire_loading.ils_zonas import ils_zonas  # noqa: E402
 from tire_loading.instance import load_instance  # noqa: E402
 from tire_loading.io_json import to_dict  # noqa: E402
 from tire_loading.random_search import random_search  # noqa: E402
+from tire_loading.vnd import vnd  # noqa: E402
 
 ALGORITHMS = {
     "random": random_search,
     "ils": ils_zonas,           # ILS por zonas de tamaño (docs/04_metaheuristicas.md)
+    "vnd": vnd,                 # VND (docs/04_metaheuristicas.md, apartado 3)
 }
 TUNING_SEEDS = list(range(100, 120))   # 20 semillas de ajuste
 MAX_EVALUATIONS = 5000   # tope de seguridad común
