@@ -179,6 +179,8 @@ def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int
     jobs = [(name, (algorithm, s, patience, max_evaluations, cfg.params))
             for s in seeds for name, cfg in state.items() if s not in cfg.done]
     t0 = time.perf_counter()
+    print(f"Ejecución iniciada ({time.strftime('%H:%M')}): {algorithm}, configuraciones {', '.join(state)}, "
+          f"{len(jobs)} ejecuciones pendientes, {workers} procesos", flush=True)
     stopped = False
     queue = iter(jobs)
     try:
@@ -189,6 +191,8 @@ def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int
                 job = next(queue, None)
                 if job is not None:
                     futures[ex.submit(run_one, job[1])] = job[0]
+                    label = f"{job[0]} " if len(state) > 1 else ""
+                    print(f"  [{label}en marcha] semilla {job[1][1]} ({time.strftime('%H:%M')})", flush=True)
 
             for _ in range(workers):                     # solo tantas ejecuciones en marcha como procesos
                 submit_next()
@@ -213,6 +217,9 @@ def run_configs(algorithm: str, configs: list[tuple[str, dict]], seeds: list[int
     finally:
         for cfg in state.values():
             cfg.close()
+    pending = sum(s not in cfg.done for cfg in state.values() for s in seeds)
+    status = f"quedan {pending} ejecuciones; relanza el mismo comando para continuar" if pending else "todas las semillas terminadas"
+    print(f"Ejecución finalizada ({time.strftime('%H:%M')}, {(time.perf_counter() - t0) / 3600:.1f} h): {status}", flush=True)
 
 
 def cmd_run(args):

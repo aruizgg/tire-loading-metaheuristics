@@ -260,3 +260,39 @@ Configuración final (valores por defecto de `ils_zonas`) con las semillas de la
 
 Las 30 ejecuciones son factibles y terminan por estancamiento; cada una tarda unos 35 minutos. El resultado con semillas nuevas coincide con el del ajuste (intervalo de confianza del 95 % de la media: 72,67–73,02 %), así que el ajuste no se adaptó a las semillas 100–119. Sobre la solución inicial de mayor a menor (68,57 % de media), el ILS gana 4,28 puntos. La mejor carga es la de la semilla 7, con un 74,03 % (`results/ils/comparacion/ils_final_mejor_semilla7_visor.json`).
 
+
+### VND
+
+Mismo procedimiento y criterio de elección que en el ILS: una variante sustituye a la de referencia si es significativamente mejor (Wilcoxon pareado, α = 0,05, con corrección de Holm); si ninguna lo es, se desempata por regularidad (mejor mediana y menor rango intercuartílico).
+
+**Referencia** (B-VND, entornos giro → intercambio → inserción → excepción, primera mejora; `results/vnd/ajuste/vnd_base.csv`, semillas 100–119): media 72,18 %, mediana 72,29 %, desviación típica 0,57, rango intercuartílico 0,58, mínimo 70,77 %, máximo 73,01 %; 1 043 evaluaciones de media (mejor solución en la 543).
+
+**Ronda 1: cambio de entorno** (mismos entornos y primera mejora, semillas 100–119).
+
+| Configuración | Variante | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Mejores / peores semillas | Δ mediana vs base (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | B-VND | 72,18 | 0,57 | 72,29 | 0,58 | 70,77 | 73,01 | 1 043 | — | — | — | — |
+| rvnd | RVND | 70,85 | 1,00 | 70,93 | 0,81 | 68,39 | 72,91 | 876 | 2 / 18 | −1,50 | 4,8·10⁻⁵ | 4,8·10⁻⁵ |
+| union | U-VND | 70,67 | 1,06 | 70,69 | 1,12 | 68,32 | 72,21 | 1 090 | 1 / 19 | −1,34 | 5,7·10⁻⁶ | 1,1·10⁻⁵ |
+
+Las dos variantes son **significativamente peores** que el B-VND, empeoran en casi todas las semillas y tienen casi el doble de dispersión. Las 60 ejecuciones son factibles y terminan por estancamiento.
+
+El motivo está en el coste de cada entorno. En el B-VND, el giro encuentra una mejora cada unas 30 evaluaciones (28,2 mejoras en 838 evaluaciones por ejecución); los demás movimientos, una cada 50–100 evaluaciones como mucho. El RVND y el U-VND reparten las evaluaciones entre los cuatro entornos y gastan la mayoría en los grandes (inserción y excepción): mejoran más despacio y la parada común los detiene antes (876 y 1 090 evaluaciones, con la mejor solución en la 376 y la 590, frente a la 543 del B-VND con un resultado mucho mejor). Con evaluaciones caras, conviene agotar primero el entorno barato y productivo, que es justo lo que hace el B-VND.
+
+El B-VND se comporta como se preveía en el diseño («Interacción con la parada común»): agota el entorno de giro 1,5 veces por ejecución, encuentra 0,5 mejoras por ejecución en el intercambio y la parada común lo detiene mientras recorre el segundo entorno; no llega a la inserción ni a la excepción. Sube de 68,54 % (solución inicial) a 72,18 %. Con las mismas semillas, el ILS (configuración giro50) queda 0,76 puntos por encima en mediana (p = 0,004): la perturbación del ILS le permite seguir mejorando cuando el VND, que solo puede bajar, se queda en un mínimo local.
+
+**Se mantiene el B-VND** como referencia y valor por defecto de `vnd`. No se prueban P-VND ni C-VND: el P-VND solo se diferencia del B-VND tras una mejora en el segundo entorno (0,5 por ejecución), así que daría casi lo mismo, y el C-VND dejaría el giro tras cada mejora, como el RVND.
+
+**Ronda 2: segundo entorno** (B-VND, primera mejora, semillas 100–119; referencia base). El giro se mantiene como primer entorno y se prueba qué movimiento usar cuando deja de mejorar: `n2ins` (giro → inserción → intercambio → excepción) y `n2exc` (giro → excepción → intercambio → inserción).
+
+| Configuración | Segundo entorno | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Mejores / peores / iguales | Δ mediana vs base (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | intercambio | 72,18 | 0,57 | 72,29 | 0,58 | 70,77 | 73,01 | 1 043 | — | — | — | — |
+| n2ins | inserción | 72,25 | 0,67 | 72,31 | 0,57 | 70,77 | 73,89 | 1 067 | 2 / 4 / 14 | +0,00 | 0,60 | 1 |
+| n2exc | excepción | 72,21 | 0,72 | 72,29 | 0,77 | 70,77 | 73,94 | 1 014 | 3 / 5 / 12 | +0,00 | 0,54 | 1 |
+
+**Ninguna diferencia es significativa.** En 12–14 de las 20 semillas el resultado es idéntico al de la referencia: el giro hace casi todo el trabajo (unas 28,5 mejoras por ejecución en las tres configuraciones) y el segundo entorno solo aporta 0,45 mejoras por ejecución con la inserción y 0,4 con la excepción, frente a 0,5 del intercambio. Las pocas semillas que cambian lo hacen en los dos sentidos: la 105 gana casi 2 puntos con cualquiera de los dos órdenes, y otras pierden entre 0,1 y 0,9. Ninguna configuración llega al tercer entorno. Las 40 ejecuciones son factibles y terminan por estancamiento.
+
+**Se mantiene la referencia** (giro → intercambio → inserción → excepción). La mediana es prácticamente la misma (72,31 % con `n2ins` frente a 72,29 %), así que el desempate por regularidad tampoco justifica el cambio: `n2ins` tiene un rango intercuartílico igual (0,57 frente a 0,58) pero más desviación típica, y `n2exc` es más disperso. Con la parada común, el resultado del VND lo decide casi por completo el primer entorno, y el orden de los demás apenas influye.
+
+**Configuración final del VND** (valores por defecto de `vnd`): B-VND, entornos giro → intercambio → inserción → excepción, primera mejora en orden aleatorio, zonas de tamaño con `jump` = 2.
