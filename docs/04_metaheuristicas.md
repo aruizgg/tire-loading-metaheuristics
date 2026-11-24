@@ -295,4 +295,26 @@ El B-VND se comporta como se preveía en el diseño («Interacción con la parad
 
 **Se mantiene la referencia** (giro → intercambio → inserción → excepción). La mediana es prácticamente la misma (72,31 % con `n2ins` frente a 72,29 %), así que el desempate por regularidad tampoco justifica el cambio: `n2ins` tiene un rango intercuartílico igual (0,57 frente a 0,58) pero más desviación típica, y `n2exc` es más disperso. Con la parada común, el resultado del VND lo decide casi por completo el primer entorno, y el orden de los demás apenas influye.
 
-**Configuración final del VND** (valores por defecto de `vnd`): B-VND, entornos giro → intercambio → inserción → excepción, primera mejora en orden aleatorio, zonas de tamaño con `jump` = 2.
+**Configuración final del VND** (valores por defecto de `vnd`): B-VND, entornos giro → intercambio → inserción → excepción, primera mejora en orden aleatorio, zonas de tamaño con `jump` = 2. Esfuerzo de ajuste: 2 rondas, 4 configuraciones además de la base, 20 semillas cada una (100 ejecuciones).
+
+### VND: resultado final
+
+Configuración final (valores por defecto de `vnd`) con las semillas de la comparación (0–29) y la parada común; `results/vnd/comparacion/vnd_final.csv`, generado con `python scripts/tune.py run vnd final --seeds 0 1 … 29 --folder comparacion`.
+
+| Medida | Final (semillas 0–29) | Ajuste (base, semillas 100–119) |
+|---|---|---|
+| Media | 72,47 % | 72,18 % |
+| Desviación típica | 0,74 | 0,57 |
+| Mediana | 72,43 % | 72,29 % |
+| Rango intercuartílico | 0,93 | 0,58 |
+| Mínimo – máximo | 71,07 – 74,19 % | 70,77 – 73,01 % |
+| Ruedas cargadas (media) | 143,3 (136–151) | 143,8 |
+| Evaluaciones (media) | 1 286 (mejor solución en la 786) | 1 043 (en la 543) |
+
+Las 30 ejecuciones son factibles y terminan por estancamiento; cada una tarda unos 47 minutos. El intervalo de confianza del 95 % de la media es 72,20–72,75 %, compatible con el resultado del ajuste. Sobre la solución inicial de mayor a menor (68,57 % de media), el VND gana 3,90 puntos.
+
+El reparto del esfuerzo confirma lo visto en el ajuste: de media, 1 054 evaluaciones en el giro (31,0 mejoras, entorno agotado 1,9 veces por ejecución) y 231 en el intercambio (0,9 mejoras). Ninguna ejecución llega a la inserción ni a la excepción.
+
+**Comparación con el ILS** (mismas semillas 0–29): el ILS queda por encima en mediana (72,84 % frente a 72,43 %; mediana de las diferencias −0,30 puntos para el VND, p = 0,023 en el test de Wilcoxon pareado) y es más regular (desviación típica 0,48 frente a 0,74). El VND gana en 10 semillas y pierde en 20. Es lo esperado: el VND termina en cuanto llega a un mínimo local de giro e intercambio, mientras que la perturbación del ILS le permite seguir mejorando (1 676 evaluaciones de media, con la mejor solución en la 1 176).
+
+Aun así, **la mejor carga encontrada hasta ahora es del VND**: semilla 10, con un 74,19 % y 145 ruedas (`results/vnd/comparacion/vnd_final_mejor_semilla10_visor.json`), por encima del 74,03 % de la mejor del ILS (semilla 7). Con la misma semilla, el ILS llega al 73,96 %.
