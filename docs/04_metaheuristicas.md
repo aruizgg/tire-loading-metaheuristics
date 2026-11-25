@@ -112,7 +112,79 @@ Código en `src/tire_loading/ils_zonas.py` (función `ils_zonas`, registrada en 
 
 ---
 
-## 3. Ajuste de parámetros
+## 3. Variable Neighbourhood Descent (VND)
+
+### Idea
+
+Un mínimo local lo es respecto a un entorno: una solución que ningún vecino de un entorno mejora puede tener vecinos mejores en otro. El VND usa varios entornos *N*₁, …, *N*ₖₘₐₓ, ordenados de menor a mayor, y cambia de entorno de forma determinista cuando el actual deja de mejorar:
+
+```
+x = solución_inicial
+k = 1
+mientras k ≤ kmax:
+    x' = vecino de x en N_k que mejora
+    si existe:  x = x', k = 1        (volver al primer entorno)
+    si no:      k = k + 1            (pasar al siguiente)
+devolver x                           (mínimo local respecto a todos los entornos)
+```
+
+A diferencia del ILS, no tiene perturbación ni criterio de aceptación: solo baja, y termina en un mínimo local común a todos los entornos (Duarte et al., 2018).
+
+### Diseño
+
+| Componente | Decisión | Valor base | Para el ajuste |
+|---|---|---|---|
+| **Zonas** | Las del ILS: R10–R12, R6–R9 y R1–R5 (saltos de volumen ×2). El intercambio y la inserción no mezclan zonas. | salto ×2 | — |
+| **Solución inicial** | La común (de mayor a menor). Con la misma semilla es la misma lista que en el ILS. | — | — |
+| **Entornos** | *N*₁ giro, *N*₂ intercambio dentro de la zona, *N*₃ inserción dentro de la zona, *N*₄ excepción (pasar una rueda a otra zona). | los cuatro, en ese orden | Qué entornos y en qué orden |
+| **Exploración de un entorno** | Primera mejora: todos los vecinos en orden aleatorio, sin repetir; se acepta el primero estrictamente mejor. | primera mejora | Primera o mejor mejora |
+| **Cambio de entorno** | B-VND: tras una mejora se vuelve a *N*₁; sin mejora se pasa al siguiente. | B-VND | B-VND, P-VND, C-VND, U-VND, RVND |
+| **Fin** | Mínimo local de todos los entornos, o la parada común si llega antes. | — | — |
+
+**Tamaño de los entornos** (lista inicial de mayor a menor, zonas de 45, 60 y 75 ruedas):
+
+| Entorno | Movimiento | Vecinos | Que pueden alterar la carga (semilla 100) |
+|---|---|---|---|
+| *N*₁ | Giro: cambiar la orientación de una rueda por una de las otras dos | 360 | 319 |
+| *N*₂ | Intercambio de dos ruedas de la misma zona | 5 535 | 4 836 |
+| *N*₃ | Inserción en otra posición de la misma zona (sin la posición contigua, que es un intercambio) | 10 716 | 10 046 |
+| *N*₄ | Excepción: pasar una rueda a cualquier hueco de otra zona | 21 510 | 21 424 |
+
+**Orden de los entornos: de menor a mayor.** Es el orden habitual del VND: los entornos pequeños se recorren enteros en pocas evaluaciones y los grandes solo se usan cuando los pequeños ya no mejoran. Coincide además con lo aprendido en el ajuste del ILS: el giro es el movimiento que más mejoras produce (el 70 % en la configuración final), y la excepción, el que menos.
+
+**Por qué zonas.** Por el mismo motivo que en el ILS: los intercambios e inserciones que mezclan ruedas grandes y pequeñas al principio de la lista recolocan casi todo el camión y casi nunca mejoran. En el VND pesa todavía más, porque un entorno se recorre entero: sin zonas, el intercambio tendría 16 110 vecinos en lugar de 5 535. Con `jump` muy grande hay una sola zona, y los entornos son los movimientos comunes sin zonas.
+
+**Primera mejora en orden aleatorio.** La regla práctica de la literatura recomienda la mejor mejora cuando la solución inicial es voraz, como la nuestra, pero con evaluaciones de cerca de 1 s no es viable: un solo paso de mejor mejora en *N*₁ cuesta unas 320 evaluaciones, así que el tope de 5 000 permitiría unos 15 pasos. Con primera mejora, el orden importa, y se recorre al azar para no favorecer ninguna parte de la lista. Los vecinos se recorren **sin repetir**: si se termina un entorno sin mejora, la solución es de verdad un mínimo local respecto a él. Esta es la diferencia con la búsqueda local del ILS, que prueba vecinos al azar (con repetición) y se detiene tras *K* fallos.
+
+**Cambios inútiles.** Como en el diseño común, se saltan los vecinos que seguro dan la misma carga (`moves.is_neutral`). No gastan evaluación.
+
+**Variantes del cambio de entorno.** Todas terminan cuando ningún entorno mejora la solución:
+
+| Variante | Tras una mejora | Sin mejora |
+|---|---|---|
+| B-VND (`basico`) | vuelve a *N*₁ | pasa a *N*ₖ₊₁ |
+| P-VND (`pipe`) | sigue en *N*ₖ | pasa a *N*ₖ₊₁ (circular) |
+| C-VND (`ciclico`) | pasa a *N*ₖ₊₁ (circular) | pasa a *N*ₖ₊₁ (circular) |
+| U-VND (`union`) | un único entorno, la unión de todos, recorrido en orden aleatorio | — |
+| RVND (`aleatorio`) | vuelven a estar todos los entornos | se descarta *N*ₖ y se elige otro al azar entre los que quedan |
+
+En P-VND y C-VND el recorrido es circular y terminan tras *k*ₘₐₓ entornos seguidos sin mejora, para que el resultado sea también un mínimo local de todos los entornos. El RVND es el de Penna, Subramanian y Ochi (2013).
+
+**Interacción con la parada común.** El VND solo puede mejorar la mejor solución, así que el contador de la parada (500 evaluaciones sin mejora) cuenta las evaluaciones desde su último paso de mejora. Recorrer *N*₁ entero sin mejora cuesta unas 320 evaluaciones, y quedan unas 180 para buscar en *N*₂, que tiene unos 5 000 vecinos. Con el B-VND, lo normal será que la ejecución termine por la parada común mientras recorre *N*₂, sin llegar a *N*₃ ni a *N*₄. Si el VND llega a un mínimo local de todos sus entornos antes de la parada común, termina ahí (motivo de parada «fin del algoritmo»): el VND puro no tiene forma de salir de él. Por eso, el orden de los entornos y la variante son los parámetros principales del ajuste.
+
+### Implementación
+
+Código en `src/tire_loading/vnd.py` (función `vnd`, registrada en `scripts/tune.py` como `vnd`). Parámetros: `neighborhoods` (entornos en orden, separados por comas, de entre `orient`, `swap`, `insert` y `exception`), `variant` (`basico`, `pipe`, `ciclico`, `union` o `aleatorio`), `search` (`primera` o `mejor`) y `jump` (salto de volumen que separa los grupos, como en el ILS). Detalles que fija la implementación:
+
+- **Límites de las zonas.** Forman parte de la solución, como en el ILS: la excepción los desplaza una posición.
+- **Empates.** Un vecino igual de bueno no se acepta: el VND solo se mueve a soluciones estrictamente mejores.
+- **Mejor mejora.** Con `search="mejor"` se evalúa el entorno entero; si la parada común llega a mitad del recorrido, la mejor solución ya la ha guardado el `Evaluator`.
+- **Registro.** En `stats` de cada ejecución se guardan los grupos y los entornos, cuántas veces se exploró cada entorno (`exploraciones_<entorno>`) y cuántas se recorrió entero sin mejora (`agotados_<entorno>`), las evaluaciones y las mejoras por tipo de movimiento, los límites de las zonas de la solución actual y, si el VND termina por sí solo, `minimo_local_de_todos`.
+- **Piezas reutilizables.** `neighborhood_moves` (todos los movimientos de un entorno), `apply_zone_move`, `explore` (un entorno, por primera o mejor mejora) y `change_neighborhoods` (el cambio de entorno de cada variante), que se puede usar como búsqueda local dentro de otra metaheurística (ILS + VND).
+
+---
+
+## 4. Ajuste de parámetros
 
 Procedimiento común a las tres metaheurísticas:
 
@@ -188,3 +260,61 @@ Configuración final (valores por defecto de `ils_zonas`) con las semillas de la
 
 Las 30 ejecuciones son factibles y terminan por estancamiento; cada una tarda unos 35 minutos. El resultado con semillas nuevas coincide con el del ajuste (intervalo de confianza del 95 % de la media: 72,67–73,02 %), así que el ajuste no se adaptó a las semillas 100–119. Sobre la solución inicial de mayor a menor (68,57 % de media), el ILS gana 4,28 puntos. La mejor carga es la de la semilla 7, con un 74,03 % (`results/ils/comparacion/ils_final_mejor_semilla7_visor.json`).
 
+
+### VND
+
+Mismo procedimiento y criterio de elección que en el ILS: una variante sustituye a la de referencia si es significativamente mejor (Wilcoxon pareado, α = 0,05, con corrección de Holm); si ninguna lo es, se desempata por regularidad (mejor mediana y menor rango intercuartílico).
+
+**Referencia** (B-VND, entornos giro → intercambio → inserción → excepción, primera mejora; `results/vnd/ajuste/vnd_base.csv`, semillas 100–119): media 72,18 %, mediana 72,29 %, desviación típica 0,57, rango intercuartílico 0,58, mínimo 70,77 %, máximo 73,01 %; 1 043 evaluaciones de media (mejor solución en la 543).
+
+**Ronda 1: cambio de entorno** (mismos entornos y primera mejora, semillas 100–119).
+
+| Configuración | Variante | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Mejores / peores semillas | Δ mediana vs base (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | B-VND | 72,18 | 0,57 | 72,29 | 0,58 | 70,77 | 73,01 | 1 043 | — | — | — | — |
+| rvnd | RVND | 70,85 | 1,00 | 70,93 | 0,81 | 68,39 | 72,91 | 876 | 2 / 18 | −1,50 | 4,8·10⁻⁵ | 4,8·10⁻⁵ |
+| union | U-VND | 70,67 | 1,06 | 70,69 | 1,12 | 68,32 | 72,21 | 1 090 | 1 / 19 | −1,34 | 5,7·10⁻⁶ | 1,1·10⁻⁵ |
+
+Las dos variantes son **significativamente peores** que el B-VND, empeoran en casi todas las semillas y tienen casi el doble de dispersión. Las 60 ejecuciones son factibles y terminan por estancamiento.
+
+El motivo está en el coste de cada entorno. En el B-VND, el giro encuentra una mejora cada unas 30 evaluaciones (28,2 mejoras en 838 evaluaciones por ejecución); los demás movimientos, una cada 50–100 evaluaciones como mucho. El RVND y el U-VND reparten las evaluaciones entre los cuatro entornos y gastan la mayoría en los grandes (inserción y excepción): mejoran más despacio y la parada común los detiene antes (876 y 1 090 evaluaciones, con la mejor solución en la 376 y la 590, frente a la 543 del B-VND con un resultado mucho mejor). Con evaluaciones caras, conviene agotar primero el entorno barato y productivo, que es justo lo que hace el B-VND.
+
+El B-VND se comporta como se preveía en el diseño («Interacción con la parada común»): agota el entorno de giro 1,5 veces por ejecución, encuentra 0,5 mejoras por ejecución en el intercambio y la parada común lo detiene mientras recorre el segundo entorno; no llega a la inserción ni a la excepción. Sube de 68,54 % (solución inicial) a 72,18 %. Con las mismas semillas, el ILS (configuración giro50) queda 0,76 puntos por encima en mediana (p = 0,004): la perturbación del ILS le permite seguir mejorando cuando el VND, que solo puede bajar, se queda en un mínimo local.
+
+**Se mantiene el B-VND** como referencia y valor por defecto de `vnd`. No se prueban P-VND ni C-VND: el P-VND solo se diferencia del B-VND tras una mejora en el segundo entorno (0,5 por ejecución), así que daría casi lo mismo, y el C-VND dejaría el giro tras cada mejora, como el RVND.
+
+**Ronda 2: segundo entorno** (B-VND, primera mejora, semillas 100–119; referencia base). El giro se mantiene como primer entorno y se prueba qué movimiento usar cuando deja de mejorar: `n2ins` (giro → inserción → intercambio → excepción) y `n2exc` (giro → excepción → intercambio → inserción).
+
+| Configuración | Segundo entorno | Media (%) | Desv. típ. | Mediana | Rango intercuartílico | Mín | Máx | Evaluaciones (media) | Mejores / peores / iguales | Δ mediana vs base (p.p.) | p (Wilcoxon) | p (Holm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | intercambio | 72,18 | 0,57 | 72,29 | 0,58 | 70,77 | 73,01 | 1 043 | — | — | — | — |
+| n2ins | inserción | 72,25 | 0,67 | 72,31 | 0,57 | 70,77 | 73,89 | 1 067 | 2 / 4 / 14 | +0,00 | 0,60 | 1 |
+| n2exc | excepción | 72,21 | 0,72 | 72,29 | 0,77 | 70,77 | 73,94 | 1 014 | 3 / 5 / 12 | +0,00 | 0,54 | 1 |
+
+**Ninguna diferencia es significativa.** En 12–14 de las 20 semillas el resultado es idéntico al de la referencia: el giro hace casi todo el trabajo (unas 28,5 mejoras por ejecución en las tres configuraciones) y el segundo entorno solo aporta 0,45 mejoras por ejecución con la inserción y 0,4 con la excepción, frente a 0,5 del intercambio. Las pocas semillas que cambian lo hacen en los dos sentidos: la 105 gana casi 2 puntos con cualquiera de los dos órdenes, y otras pierden entre 0,1 y 0,9. Ninguna configuración llega al tercer entorno. Las 40 ejecuciones son factibles y terminan por estancamiento.
+
+**Se mantiene la referencia** (giro → intercambio → inserción → excepción). La mediana es prácticamente la misma (72,31 % con `n2ins` frente a 72,29 %), así que el desempate por regularidad tampoco justifica el cambio: `n2ins` tiene un rango intercuartílico igual (0,57 frente a 0,58) pero más desviación típica, y `n2exc` es más disperso. Con la parada común, el resultado del VND lo decide casi por completo el primer entorno, y el orden de los demás apenas influye.
+
+**Configuración final del VND** (valores por defecto de `vnd`): B-VND, entornos giro → intercambio → inserción → excepción, primera mejora en orden aleatorio, zonas de tamaño con `jump` = 2. Esfuerzo de ajuste: 2 rondas, 4 configuraciones además de la base, 20 semillas cada una (100 ejecuciones).
+
+### VND: resultado final
+
+Configuración final (valores por defecto de `vnd`) con las semillas de la comparación (0–29) y la parada común; `results/vnd/comparacion/vnd_final.csv`, generado con `python scripts/tune.py run vnd final --seeds 0 1 … 29 --folder comparacion`.
+
+| Medida | Final (semillas 0–29) | Ajuste (base, semillas 100–119) |
+|---|---|---|
+| Media | 72,47 % | 72,18 % |
+| Desviación típica | 0,74 | 0,57 |
+| Mediana | 72,43 % | 72,29 % |
+| Rango intercuartílico | 0,93 | 0,58 |
+| Mínimo – máximo | 71,07 – 74,19 % | 70,77 – 73,01 % |
+| Ruedas cargadas (media) | 143,3 (136–151) | 143,8 |
+| Evaluaciones (media) | 1 286 (mejor solución en la 786) | 1 043 (en la 543) |
+
+Las 30 ejecuciones son factibles y terminan por estancamiento; cada una tarda unos 47 minutos. El intervalo de confianza del 95 % de la media es 72,20–72,75 %, compatible con el resultado del ajuste. Sobre la solución inicial de mayor a menor (68,57 % de media), el VND gana 3,90 puntos.
+
+El reparto del esfuerzo confirma lo visto en el ajuste: de media, 1 054 evaluaciones en el giro (31,0 mejoras, entorno agotado 1,9 veces por ejecución) y 231 en el intercambio (0,9 mejoras). Ninguna ejecución llega a la inserción ni a la excepción.
+
+**Comparación con el ILS** (mismas semillas 0–29): el ILS queda por encima en mediana (72,84 % frente a 72,43 %; mediana de las diferencias −0,30 puntos para el VND, p = 0,023 en el test de Wilcoxon pareado) y es más regular (desviación típica 0,48 frente a 0,74). El VND gana en 10 semillas y pierde en 20. Es lo esperado: el VND termina en cuanto llega a un mínimo local de giro e intercambio, mientras que la perturbación del ILS le permite seguir mejorando (1 676 evaluaciones de media, con la mejor solución en la 1 176).
+
+Aun así, **la mejor carga encontrada hasta ahora es del VND**: semilla 10, con un 74,19 % y 145 ruedas (`results/vnd/comparacion/vnd_final_mejor_semilla10_visor.json`), por encima del 74,03 % de la mejor del ILS (semilla 7). Con la misma semilla, el ILS llega al 73,96 %.
