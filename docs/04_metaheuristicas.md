@@ -318,3 +318,18 @@ El reparto del esfuerzo confirma lo visto en el ajuste: de media, 1 054 evaluaci
 **Comparación con el ILS** (mismas semillas 0–29): el ILS queda por encima en mediana (72,84 % frente a 72,43 %; mediana de las diferencias −0,30 puntos para el VND, p = 0,023 en el test de Wilcoxon pareado) y es más regular (desviación típica 0,48 frente a 0,74). El VND gana en 10 semillas y pierde en 20. Es lo esperado: el VND termina en cuanto llega a un mínimo local de giro e intercambio, mientras que la perturbación del ILS le permite seguir mejorando (1 676 evaluaciones de media, con la mejor solución en la 1 176).
 
 Aun así, **la mejor carga encontrada hasta ahora es del VND**: semilla 10, con un 74,19 % y 145 ruedas (`results/vnd/comparacion/vnd_final_mejor_semilla10_visor.json`), por encima del 74,03 % de la mejor del ILS (semilla 7). Con la misma semilla, el ILS llega al 73,96 %.
+
+### Esfuerzo de ajuste
+
+El enunciado pide que las metaheurísticas se ajusten con un esfuerzo comparable. Se cuentan las ejecuciones del ajuste de parámetros de cada algoritmo, con las semillas de ajuste (100–119); las 30 ejecuciones finales de cada uno (semillas 0–29) no forman parte del ajuste.
+
+| | ILS | VND |
+|---|---|---|
+| Parámetros ajustados | 4: *K*, probabilidad de la excepción, peso del giro, largo del tramo | 2: cambio de entorno (variante), orden de los entornos |
+| Rondas | 4 | 2 |
+| Configuraciones (además de la referencia) | 9 | 4 |
+| Configuraciones por parámetro ajustado | 2,25 | 2 |
+| Ejecuciones (20 semillas por configuración) | 200 | 100 |
+
+El ILS tiene el doble de ejecuciones porque tiene el doble de parámetros que ajustar; por parámetro, el esfuerzo es el mismo (unas dos variantes de cada uno). Los dos algoritmos siguieron el mismo procedimiento y el mismo criterio de elección (Wilcoxon pareado con corrección de Holm y, si ninguna variante es significativamente mejor, desempate por mediana y rango intercuartílico), y en los dos el ajuste terminó por la misma razón: en la última ronda ninguna variante mejoraba significativamente a la referencia.
+
