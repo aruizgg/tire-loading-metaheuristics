@@ -10,9 +10,9 @@ Given an inventory of 12 tire types (15 units each) and a 13.62 × 2.48 × 2.65 
 |---|---|---|---|---|
 | ILS (`ils_zonas`) | 72.84 % | 72.84 % | 0.48 | 74.03 % |
 | VND (basic variant) | 72.47 % | 72.43 % | 0.74 | 74.19 % |
-| RS (`recocido`) | 72.29 % | 72.31 % | 0.54 | 73.27 % |
+| RS (`recocido`) | 72.09 % | 72.13 % | 0.66 | 73.43 % |
 
-Kruskal-Wallis: H = 14.17, p = 0.0008. Paired Wilcoxon with Holm correction: ILS vs RS p < 0.001; ILS vs VND p = 0.047; VND vs RS p = 0.13. Details in `docs/resultados_rs.md` and in the report in `docs/`.
+Friedman: χ² = 16.07, p = 0.0003. Paired Wilcoxon with Holm correction: ILS vs RS p = 0.00006; ILS vs VND p = 0.023; VND vs RS p = 0.021. Details in `docs/resultados_rs.md` and in the report in `docs/`.
 
 ## Repository structure
 
@@ -47,7 +47,7 @@ scripts/tune.py                 Parameter tuning runs (tuning seeds 100-119, sta
 tests/                          Unit tests (pytest)
 results/<algorithm>/            Results per algorithm: pruebas/ (single runs), ajuste/ (tuning), comparacion/ (final runs)
 results/rs/ajuste_rs/           RS calibration (seeds 100-105), one JSON per seed
-results/rs/comparacion/         RS final runs (seeds 0-29): rs_final.csv and best-solution JSON for the viewer
+results/rs/tiempos/             RS final runs (seeds 0-29) on the same computer as ILS and VND: rs_final.csv and best-solution JSON for the viewer
 results/visor/                  Geometry checks for the viewer
 ```
 
@@ -79,4 +79,4 @@ python scripts/make_test_json.py
 - [x] Experiments (30 final runs per algorithm) and statistical analysis
 - [x] Best-solution JSON files and report
 - [ ] Visual check of the best solutions in the course viewer
-- [ ] RS: factibility check and convergence curve from `rs_final.csv` (pending the final CSV in the repository)
+- [x] RS: factibility check and convergence curve from `results/rs/tiempos/rs_final.csv`
